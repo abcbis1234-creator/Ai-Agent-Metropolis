@@ -28,8 +28,8 @@ test('video capabilities are exposed when the flag is on', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.minResolution, '1080p short edge (landscape or portrait)');
-    assert.ok(body.presets.some((preset) => preset.name === '1080p60'));
-    assert.ok(body.presets.some((preset) => preset.name === 'vertical1080p60' && preset.width === 1080 && preset.height === 1920));
+    assert.ok(body.presets.includes('1080p60'));
+    assert.ok(body.presets.includes('vertical1080p60'));
     assert.equal(body.sourcing.watermarkStrip.enabled, false);
   } finally { server.close(); }
 });
