@@ -33,6 +33,27 @@ test('HyperFrames composition maps the existing timeline to timed local-first HT
   assert.doesNotMatch(html, /<script\b|fonts\.googleapis|cdn\.jsdelivr/i);
 });
 
+
+test('HyperFrames composition preserves native 9:16 portrait dimensions', () => {
+  const timeline = createTimeline({ title: 'Portrait short', quality: 'vertical1080p60' });
+  const video = addAsset(timeline, {
+    kind: 'video', src: 'https://videos.pexels.com/portrait.mp4',
+    license: 'Pexels', durationMs: 4000,
+  });
+  addClip(timeline, { assetId: video.id, trackId: 'video-1', in: 0, out: 4000, start: 0 });
+  addClip(timeline, {
+    trackId: 'text-1', duration: 1800, start: 300,
+    text: 'Portrait hook',
+  });
+
+  const html = buildHyperFramesHtml(timeline);
+  assert.match(html, /data-width="1080"/);
+  assert.match(html, /data-height="1920"/);
+  assert.match(html, /data-aspect-ratio="0\.5625"/);
+  assert.match(html, /font-size:83px/);
+  assert.match(html, /Portrait hook/);
+});
+
 test('HyperFrames composition rejects non-allowlisted media URLs', () => {
   const timeline = createTimeline({});
   const asset = addAsset(timeline, {
