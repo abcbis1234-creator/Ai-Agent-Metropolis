@@ -81,13 +81,17 @@ advanced animation into HyperFrames-native effects. It is a renderer for media
 already present in a timeline; it does not generate footage or discover/source
 assets from a text prompt.
 
-The current timeline quality presets are landscape (1920×1080 and above). The
-adapter preserves those dimensions; portrait 9:16 presets and the associated
-quality-policy changes are a separate required slice before claiming a
-TikTok/Shorts-ready production path. The FFmpeg renderer remains available for
-existing timelines that depend on its specific filter behavior.
+The timeline now supports native portrait presets: `vertical1080p60`
+(1080×1920), `vertical1440p60` (1440×2560), and `vertical4k60`
+(2160×3840). Landscape presets remain available. The quality floor is 1080px
+on the short edge and 1920px on the long edge, in either orientation. Both
+FFmpeg and HyperFrames preserve the selected output dimensions; FFmpeg scales
+and pads source footage to fit, while HyperFrames uses cover framing. Review
+source framing and caption safe zones before publishing. The FFmpeg renderer
+remains available for timelines that depend on its specific filter behavior.
 
-The integration tests cover generated composition metadata, HTML escaping,
+The integration tests cover landscape and portrait quality policy, FFmpeg
+portrait dimensions, generated composition metadata, HTML escaping,
 allowlisted sources, and the no-visual failure path. A full local render test
 requires the operator's installed HyperFrames CLI, browser runtime, FFmpeg,
 FFprobe, and valid media URLs.
