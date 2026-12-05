@@ -12,12 +12,16 @@ import { fallbackPlan, normalizePlan, planToTimelineOps, detectVideoIntent, rend
 import { createProject, getProject, addAssetToProject, addClipToProject, listProjects, projectSummary } from '../lib/video/projects.mjs';
 import { Store, SCHEMA_VERSION } from '../lib/store.mjs';
 
-test('quality presets are all >= 1080p and floor is enforced', () => {
+test('landscape and portrait quality presets meet the 1080p short-edge floor', () => {
   for (const p of listQualityPresets()) {
-    assert.ok(p.width >= 1920 && p.height >= 1080, `${p.name} below 1080p`);
+    const validOrientation = (p.width >= 1920 && p.height >= 1080) || (p.height >= 1920 && p.width >= 1080);
+    assert.ok(validOrientation, `${p.name} below 1080p floor`);
   }
   assert.equal(resolveQuality('1080p60').fps, 60);
+  assert.deepEqual([resolveQuality('vertical1080p60').width, resolveQuality('vertical1080p60').height], [1080, 1920]);
+  assert.deepEqual([resolveQuality('vertical1440p60').width, resolveQuality('vertical1440p60').height], [1440, 2560]);
   assert.throws(() => assertQualityFloor({ width: 1280, height: 720, fps: 60 }), /below the 1080p floor/);
+  assert.throws(() => assertQualityFloor({ width: 720, height: 1280, fps: 60 }), /below the 1080p floor/);
   assert.throws(() => resolveQuality('720p'), /unknown quality preset/);
 });
 
@@ -84,6 +88,18 @@ test('ffmpeg args encode 1080p60 and include trim/scale/concat', () => {
   assert.match(s, /-r 60/);
   assert.match(s, /-c:v libx264/);
   assert.equal(args.at(-1), '/tmp/out.mp4');
+});
+
+
+test('FFmpeg args preserve native 9:16 portrait dimensions', () => {
+  const tl = createTimeline({ quality: 'vertical1080p60' });
+  const asset = addAsset(tl, { kind: 'video', src: 'https://videos.pexels.com/portrait.mp4', durationMs: 3000 });
+  addClip(tl, { assetId: asset.id, trackId: 'video-1', in: 0, out: 3000, start: 0 });
+  const args = buildFfmpegArgs(tl, '/tmp/portrait.mp4');
+  const joined = args.join(' ');
+  assert.match(joined, /scale=1080:1920:force_original_aspect_ratio=decrease/);
+  assert.match(joined, /pad=1080:1920:/);
+  assert.match(joined, /-r 60/);
 });
 
 test('render rejects a timeline without video clips', () => {
