@@ -59,7 +59,7 @@ Start with `VILLAGE_VIDEO=1`. The core server stays zero-dependency; the video e
 - **Clip sourcing** — licensed/public-domain hosts (Pexels, Pixabay, Wikimedia, Archive.org, NASA, Unsplash) are the safe default. Watermark stripping from TikTok/Pinterest is **off by default** and requires `VILLAGE_VIDEO_WATERMARK_STRIP=1` plus explicit consent; you are responsible for copyright and platform terms.
 - **Tools** — `video_timeline_create`, `video_timeline_add_asset`, `video_timeline_add_clip`, `video_plan_create`, `video_render_start`, `video_render_verify`, `video_watermark_strip`, `video_capabilities`.
 
-When `ffmpeg` is missing, render returns `{ render: "unsupported", timeline }` so a client or another machine can render it. Director resolves an explicit `FFMPEG_PATH` / `FFPROBE_PATH` first, then `bin/ffmpeg` / `bin/ffprobe`, then `PATH`.
+When `ffmpeg` is missing, the default renderer returns `{ render: "unsupported", timeline }`. An optional local HyperFrames adapter can be selected with `engine: "hyperframes"`; it requires Node.js 22+, an operator-installed `hyperframes` CLI, FFmpeg and FFprobe. It runs locally, never invokes `npx` or cloud rendering, and verifies the MP4 before reporting success. See [HyperFrames renderer setup](docs/HYPERFRAMES_RENDERER.md). Director resolves an explicit `FFMPEG_PATH` / `FFPROBE_PATH` first, then `bin/ffmpeg` / `bin/ffprobe`, then `PATH`.
 
 ### Agent protocols
 
