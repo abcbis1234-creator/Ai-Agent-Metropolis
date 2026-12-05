@@ -97,8 +97,9 @@ test('FFmpeg args preserve native 9:16 portrait dimensions', () => {
   addClip(tl, { assetId: asset.id, trackId: 'video-1', in: 0, out: 3000, start: 0 });
   const args = buildFfmpegArgs(tl, '/tmp/portrait.mp4');
   const joined = args.join(' ');
-  assert.match(joined, /scale=1080:1920:force_original_aspect_ratio=decrease/);
-  assert.match(joined, /pad=1080:1920:/);
+  assert.match(joined, /scale=1080:1920:force_original_aspect_ratio=increase/);
+  assert.match(joined, /crop=1080:1920/);
+  assert.doesNotMatch(joined, /pad=1080:1920:/);
   assert.match(joined, /-r 60/);
 });
 
