@@ -77,8 +77,15 @@ unavailable or fails.
 This first adapter maps timed video, image, audio, and text/caption clips to
 HyperFrames HTML. It preserves cut timing and source offsets. It does not yet
 translate every Metropolis transition, watermark filter, color treatment, or
-advanced animation into HyperFrames-native effects. The FFmpeg renderer remains
-available for existing timelines that depend on those behaviors.
+advanced animation into HyperFrames-native effects. It is a renderer for media
+already present in a timeline; it does not generate footage or discover/source
+assets from a text prompt.
+
+The current timeline quality presets are landscape (1920×1080 and above). The
+adapter preserves those dimensions; portrait 9:16 presets and the associated
+quality-policy changes are a separate required slice before claiming a
+TikTok/Shorts-ready production path. The FFmpeg renderer remains available for
+existing timelines that depend on its specific filter behavior.
 
 The integration tests cover generated composition metadata, HTML escaping,
 allowlisted sources, and the no-visual failure path. A full local render test
