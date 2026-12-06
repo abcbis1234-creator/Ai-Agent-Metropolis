@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Store } from '../lib/store.mjs';
 import { TraceGate } from '../lib/training/trace-gate.mjs';
+import { verify as verifyToolResults } from '../lib/verifier.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_STATE_FILE = join(ROOT, 'data', 'state.json');
@@ -43,12 +44,35 @@ function eventValue(events, types, key) {
 
 function verifierFor(run, events) {
   return {
-    verify: async ({ runId }) => {
-      const passed = run.verification?.passed === true
+    verify: async ({ runId, executionRecord }) => {
+      const persistedPassed = run.verification?.passed === true
         || eventValue(events, new Set(['verification', 'verify_result']), 'passed') === true;
+      const start = events.find((event) => event.type === 'start');
+      const toolResults = executionRecord.map((entry) => ({
+        tool: entry.tool,
+        args: entry.args,
+        ok: entry.kind === 'tool_result',
+        result: entry.kind === 'tool_result' ? entry.outcome : undefined,
+        error: entry.kind === 'tool_result' ? undefined : entry.outcome,
+      }));
+      const verification = verifyToolResults({ message: start?.task ?? run.mission ?? '', toolResults });
+      const passed = persistedPassed && verification.severity !== 'fail';
       return passed
-        ? { passed: true, checks: run.verification?.checks ?? ['persisted-verifier-evidence'], verifierVersion: run.verification?.verifierVersion ?? 'persisted' }
-        : { passed: false, reason: `run ${runId} has no explicit passed verifier evidence` };
+        ? {
+            passed: true,
+            checks: ['orchestration-verifier', ...(run.verification?.checks ?? [])],
+            verifierVersion: 'orchestration-verifier/1',
+            severity: verification.severity,
+            findings: verification.findings,
+          }
+        : {
+            passed: false,
+            reason: !persistedPassed
+              ? `run ${runId} has no explicit passed verifier evidence`
+              : `orchestration verifier severity: ${verification.severity}`,
+            severity: verification.severity,
+            findings: verification.findings,
+          };
     },
   };
 }
@@ -84,8 +108,8 @@ export async function exportDataset({
   if (!store || typeof store.listRuns !== 'function' || typeof store.listEvents !== 'function') {
     throw new TypeError('store.listRuns and store.listEvents are required');
   }
-  const traceGate = gate ?? new TraceGate({ verifier: { verify: () => ({ passed: false, reason: 'no persisted verifier configured' }) } });
-  if (typeof traceGate.gate !== 'function') throw new TypeError('gate.gate is required');
+  const traceGate = gate ?? null;
+  if (traceGate && typeof traceGate.gate !== 'function') throw new TypeError('gate.gate is required');
 
   await mkdir(outputDir, { recursive: true });
   const trainPath = join(outputDir, 'train.jsonl');
@@ -104,7 +128,8 @@ export async function exportDataset({
     }
     const events = store.listEvents(runId);
     const input = gateInputFor(run, events);
-    const result = await traceGate.gate({
+    const runGate = traceGate ?? new TraceGate({ verifier: verifierFor(run, events) });
+    const result = await runGate.gate({
       runId,
       events,
       teacher: input.teacher,
@@ -152,6 +177,7 @@ async function main() {
   const store = await new Store(options.stateFile).load();
   const summary = await exportDataset({ store, holdout: options.holdout, outputDir: options.outputDir });
   console.log(formatSummary(summary));
+  if (summary.rejected > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
