@@ -1,6 +1,6 @@
 # Agent Village
 
-An 8-role multi-agent orchestrator. Zero npm dependencies. Runs on Node 20+.
+A multi-agent orchestrator — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
 
 ## Quick start
 
@@ -9,7 +9,7 @@ An 8-role multi-agent orchestrator. Zero npm dependencies. Runs on Node 20+.
     npm start        # http://127.0.0.1:3000
     node bin/cli.mjs # CLI REPL
 
-## The 8 roles
+## Roles
 
 | Layer | Role | Does |
 |---|---|---|
@@ -68,16 +68,18 @@ When `ffmpeg` is missing, render returns `{ render: "unsupported", timeline }` s
 - `POST /ag-ui/run` — AG-UI typed event stream (`RUN_STARTED`, `TEXT_MESSAGE_*`, `TOOL_CALL_*`, `STATE_*`, `RUN_FINISHED`).
 - `node bin/mcp-server.mjs` — MCP server over stdio exposing the village tools to MCP hosts.
 
-## Competitive upgrades
+## Harness evolution (GEPA)
 
-Recent work informed by public ChatGPT, Claude, Gemini, and DeepSeek patterns:
+`lib/evolution/` implements review-gated harness evolution in the GEPA style: read failing traces, diagnose the failure class, propose a prompt patch, A/B it against the frozen eval on held-out fixtures, and require a human before activation.
 
-- **Gemini and DeepSeek providers** with streaming support, including DeepSeek reasoning-content deltas.
-- **Filesystem skills** (`skills/*/SKILL.md`) ranked per request and injected into planning; see `GET /api/skills`.
-- **Memory controls** for listing, editing, exporting, and forgetting memories.
-- **Conversation forking** for branching a thread without losing the original.
+- `POST /api/city/evolve` — run one evolution pass (`{ provider?, limit? }`). Returns `pending_review` only if the benchmark gate passes (`delta > 2× variance` and `delta >= 0.02`); otherwise `gate_failed` and the patch is auto-rejected.
+- `GET /api/city/evolve` — patch inventory (active / pending / rejected / superseded / rolled_back).
+- `POST /api/city/evolve/:id/review` — `{ decision: "approve" | "reject", note? }`. Approval activates the patch and supersedes older active patches for that role.
+- `POST /api/city/evolve/:id/rollback` — deactivate an active patch.
 
-See [`COMPETITIVE_RESEARCH.md`](COMPETITIVE_RESEARCH.md) for sources, findings, and the remaining backlog.
+Guardrails: patches may only target `planner`, `scout`, `reviewer`, or `critic`; the security reviewer, builder, and tool registration are structurally excluded (enforced on write **and** on read). Patch text is rejected if it mentions security, approvals, capability tokens, sandboxes, or disabling rules, and the orchestrator only reads overrides for allowed roles. Patches live in `data/harness-patches.json` (override with `VILLAGE_HARNESS_FILE`), never in the production pipeline or the security layer.
+
+With the `mock` provider the gate correctly reports `delta: 0` and rejects — no free passes. Real prompt deltas require a real provider.
 
 ## Improvement catalog
 
@@ -109,9 +111,6 @@ Phase C (the impasse protocol) is not part of this branch.
     npm run lc:citizen  -- --gen 0 --seed 1
     npm run lc:score    -- --gen 0 --seed 1 --seeds 1,2,3
     npm run lc:finalize -- --gen 0 --seed 1
-    npm run lc:verify
-
-    # after scoring and finalizing three seeds of the candidate generation
     npm run lc:verdict -- --gen 1 --baseline 0
 
 `--root <dir>` moves the whole runtime (ledger, runs, ratings). Use a separate root

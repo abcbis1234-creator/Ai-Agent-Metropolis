@@ -1,52 +1,29 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { validateIdeas, parseIdeas } from '../scripts/ideas.mjs';
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const IDEAS = join(ROOT, 'ideas');
 
-test('the idea catalog validates end to end', async () => {
-  const result = await validateIdeas();
-  assert.deepEqual(result.errors, [], result.errors.join('\n'));
-  assert.equal(result.ok, true);
-});
+test('improvement catalog contains a contiguous 1,200-item sequence', async () => {
+  const files = (await readdir(IDEAS)).filter((name) => /^\d{2}-.*\.md$/.test(name)).sort();
+  assert.equal(files.length, 6);
 
-test('catalog contains at least 1000 ideas with every category populated', async () => {
-  const { total, perFile } = await validateIdeas();
-  assert.ok(total >= 1000, `expected >= 1000 ideas, found ${total}`);
-  assert.equal(perFile.length, 12);
-  for (const file of perFile) {
-    assert.ok(file.count >= 50, `${file.file} has only ${file.count} ideas`);
-    assert.equal(file.count, file.declared, `${file.file} title count is stale`);
+  const numbers = [];
+  for (const file of files) {
+    const text = await readFile(join(IDEAS, file), 'utf8');
+    for (const match of text.matchAll(/^(\d+)\.\s+\*\*/gm)) numbers.push(Number(match[1]));
   }
+
+  assert.equal(numbers.length, 1200);
+  const sorted = [...numbers].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length; i += 1) assert.equal(sorted[i], i + 1);
 });
 
-test('parseIdeas extracts a well-formed row', () => {
-  const md = [
-    '| ID | Idea | What it adds | Where | Effort | Source |',
-    '|---|---|---|---|---|---|',
-    '| TEST-001 | Do a thing | It adds a thing | `lib/x.mjs` | S | Invented |',
-  ].join('\n');
-  const { rows, errors } = parseIdeas(md);
-  assert.deepEqual(errors, []);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].id, 'TEST-001');
-  assert.equal(rows[0].effort, 'S');
-  assert.equal(rows[0].columns, 6);
-});
-
-test('parseIdeas reports rows with the wrong column count', () => {
-  const md = '| TEST-001 | Only three | `lib/x.mjs` | S |';
-  const { errors } = parseIdeas(md);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /expected 6 columns/);
-});
-
-test('parseIdeas ignores headers and separators', () => {
-  const md = [
-    '| ID | Idea | What it adds | Where | Effort | Source |',
-    '|---|---|---|---|---|---|',
-    '| TEST-001 | Real row | Detail | `x` | M | Invented |',
-  ].join('\n');
-  const { rows } = parseIdeas(md);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].id, 'TEST-001');
+test('improvement catalog index links every part', async () => {
+  const index = await readFile(join(IDEAS, 'README.md'), 'utf8');
+  const files = (await readdir(IDEAS)).filter((name) => /^\d{2}-.*\.md$/.test(name)).sort();
+  for (const file of files) assert.ok(index.includes(`(${file})`), `missing link to ${file}`);
 });

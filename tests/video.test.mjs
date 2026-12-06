@@ -6,9 +6,22 @@ import { join } from 'node:path';
 
 import { resolveQuality, assertQualityFloor, listQualityPresets } from '../lib/video/quality.mjs';
 import { createTimeline, addAsset, addClip, validateTimeline, timelineDuration, defaultTracks } from '../lib/video/timeline.mjs';
-import { assertLicensedUrl, assertWatermarkConsent, watermarkFilter, isWatermarkStripEnabled, sourcingPolicy } from '../lib/video/sources.mjs';
+import { assertLicensedUrl, assertWatermarkConsent, watermarkFilter, isWatermarkStripEnabled, sourcingPolicy, assertEditPackUrl, EDIT_PACK_HOSTS } from '../lib/video/sources.mjs';
 import { buildFfmpegArgs } from '../lib/video/render.mjs';
-import { fallbackPlan, normalizePlan, planToTimelineOps, detectVideoIntent, renderChecklist } from '../lib/video/pipeline.mjs';
+import { fallbackPlan, normalizePlan, planToTimelineOps, detectVideoIntent, renderChecklist, buildVideoPlanPrompt } from '../lib/video/pipeline.mjs';
+import { buildStoryboard, buildStoryboardPrompt, normalizeStoryboard, ARCS } from '../lib/video/storyboard.mjs';
+import { buildCaptionSpec, CAPTION_PRESETS } from '../lib/video/captions.mjs';
+import { buildMetadata } from '../lib/video/metadata.mjs';
+import { buildBrandKit } from '../lib/video/brand.mjs';
+import { createReferenceSheet, bindConsistency, consistencyPrompt } from '../lib/video/consistency.mjs';
+import { critiqueStoryboard, critiqueCaptions, suggestFixes } from '../lib/video/critic.mjs';
+import { buildMusicBed } from '../lib/video/music.mjs';
+import { runDirector } from '../lib/video/director.mjs';
+import { interpolateKeyframes, buildKeyframeFilter, EASINGS } from '../lib/video/keyframes.mjs';
+import { listEffects, buildEffectChain, effectFilter } from '../lib/video/effects.mjs';
+import { buildAudioMix, audioMixFilter } from '../lib/video/audio.mjs';
+import { resolveExport, listExportPresets } from '../lib/video/export.mjs';
+import { listCameraMoves, cameraMove, movesByFeeling } from '../lib/video/camera.mjs';
 import { createProject, getProject, addAssetToProject, addClipToProject, listProjects, projectSummary } from '../lib/video/projects.mjs';
 import { Store, SCHEMA_VERSION } from '../lib/store.mjs';
 
@@ -130,4 +143,151 @@ test('sourcing policy exposes both paths', () => {
   assert.ok(p.licensed.hosts.includes('videos.pexels.com'));
   assert.equal(p.watermarkStrip.requiresConsent, true);
   assert.equal(p.watermarkStrip.risk, 'high');
+});
+
+
+test('edit-pack sources are allowlisted with attribution requirements', () => {
+  const info = assertEditPackUrl('https://www.mixkit.co/videos/1.mp4');
+  assert.equal(info.source, 'edit-pack');
+  assert.equal(info.attribution, 'appreciated');
+  const info2 = assertEditPackUrl('https://www.videvo.net/video/x/123/');
+  assert.equal(info2.attribution, 'required');
+  const info3 = assertEditPackUrl('https://videos.pexels.com/v.mp4');
+  assert.equal(info3.source, 'licensed');
+  assert.throws(() => assertEditPackUrl('https://evil.example/x.mp4'), /not an edit-pack/);
+  assert.throws(() => assertEditPackUrl('file:///etc/passwd'), /http\(s\)/);
+  assert.ok(EDIT_PACK_HOSTS.length > 0);
+  const p = sourcingPolicy();
+  assert.equal(p.editPacks.requiresAttribution, true);
+  assert.ok(p.editPacks.hosts.includes('www.mixkit.co'));
+});
+
+test('fallbackPlan and buildVideoPlanPrompt honor styleBrief', () => {
+  const plan = fallbackPlan({ message: 'neon city night', durationMs: 9000, styleBrief: 'phonk aggressive fast cuts' });
+  assert.equal(plan.musicMood, 'phonk, aggressive, high energy');
+  const prompt = buildVideoPlanPrompt({ message: 'neon city night', durationMs: 9000, styleBrief: 'phonk aggressive', trendReferences: [{ title: 'r', url: 'https://x', note: 'fast' }] });
+  assert.match(prompt.system, /STYLE BRIEF/);
+  assert.match(prompt.user, /TREND REFERENCES/);
+  // no styleBrief -> default mood
+  const plan2 = fallbackPlan({ message: 'calm morning', durationMs: 6000 });
+  assert.equal(plan2.musicMood, 'driving, modern, high energy');
+});
+
+
+test('cinematic camera grammar exposes named moves', () => {
+  const moves = listCameraMoves();
+  assert.ok(moves.length >= 25);
+  const m = cameraMove('push-in');
+  assert.equal(m.id, 'push-in');
+  assert.ok(m.prompt.length > 0);
+  const byFeeling = movesByFeeling('tension');
+  assert.ok(byFeeling.some((x) => x.id === 'push-in'));
+  assert.equal(cameraMove('nope'), null);
+});
+
+test('storyboard builds arc-based multi-shot plans', () => {
+  const sb = buildStoryboard({ brief: 'fast tiktok viral neon city', durationMs: 12000, platform: 'tiktok' });
+  assert.ok(sb.shots.length >= 5);
+  assert.equal(sb.arc, 'hype');
+  assert.equal(sb.aspect, '9:16');
+  const total = sb.shots.reduce((n, sh) => n + sh.durationMs, 0);
+  assert.equal(total, 12000);
+  assert.ok(sb.shots[0].cameraPrompt.length > 0);
+  const prompt = buildStoryboardPrompt({ brief: 'neon city', durationMs: 9000 });
+  assert.match(prompt.system, /Cinematic Director/);
+  assert.ok(Object.keys(ARCS).length >= 5);
+  const norm = normalizeStoryboard(null, sb);
+  assert.equal(norm.shots.length, sb.shots.length);
+});
+
+test('caption spec groups words into cues with safe zones', () => {
+  const words = [
+    { word: 'hello', startMs: 0, endMs: 300 },
+    { word: 'world', startMs: 300, endMs: 600 },
+    { word: 'test', startMs: 600, endMs: 900 },
+  ];
+  const spec = buildCaptionSpec({ words, preset: 'tiktok', platform: 'tiktok', maxWordsPerCue: 2 });
+  assert.equal(spec.cues.length, 2);
+  assert.equal(spec.cues[0].text, 'hello world');
+  assert.equal(spec.style.animation, 'word-burst');
+  assert.ok(spec.safeZone.bottom > 0);
+  assert.ok(Object.keys(CAPTION_PRESETS).length >= 4);
+});
+
+test('metadata and brand kit build per-platform specs', () => {
+  const m = buildMetadata({ title: 'Neon Night', topic: 'city lights', platform: 'tiktok', tags: ['neon', 'city'] });
+  assert.equal(m.platform, 'tiktok');
+  assert.ok(m.hashtags.includes('#neon'));
+  assert.ok(m.title.length <= 150);
+  const b = buildBrandKit({ logoUrl: 'https://x/logo.png', handle: 'creator', endCardText: 'Follow for more' });
+  assert.ok(b.logo);
+  assert.equal(b.handle.text, '@creator');
+  assert.ok(b.endCard);
+});
+
+
+test('consistency reference sheets bind to storyboards', () => {
+  const sheet = createReferenceSheet({ characters: [{ name: 'Hero', description: 'tall' }], locations: [{ name: 'City', description: 'neon' }], style: 'cinematic' });
+  assert.equal(sheet.characters.length, 1);
+  const sb = buildStoryboard({ brief: 'neon city', durationMs: 9000 });
+  bindConsistency(sb, sheet);
+  assert.ok(sb.shots[0].consistency.characters.includes('char-1'));
+  assert.match(consistencyPrompt(sheet), /CHARACTER char-1/);
+});
+
+test('critic scores storyboards and suggests fixes', () => {
+  const sb = buildStoryboard({ brief: 'fast tiktok viral neon', durationMs: 9000 });
+  const c = critiqueStoryboard(sb);
+  assert.ok(c.score >= 0 && c.score <= 100);
+  assert.ok(Array.isArray(c.issues));
+  const fixes = suggestFixes(c);
+  assert.ok(Array.isArray(fixes));
+  const cc = critiqueCaptions({ cues: [{ index: 0, words: [{ word: 'a' }], startMs: 0, endMs: 500 }] });
+  assert.ok(cc.score >= 70);
+});
+
+test('music bed builds ducking spec', () => {
+  const m = buildMusicBed({ mood: 'phonk, aggressive, high energy', durationMs: 10000, voiceMs: 6000 });
+  assert.equal(m.bpm, 140);
+  assert.equal(m.ducking.enabled, true);
+  assert.ok(m.filter.length > 0);
+});
+
+test('autonomous director runs closed loop', () => {
+  const pkg = runDirector({ brief: 'fast tiktok neon city chase', durationMs: 9000, platform: 'tiktok', captions: { words: [{ word: 'go', startMs: 0, endMs: 300 }], preset: 'tiktok', platform: 'tiktok' }, brand: { handle: 'me' } });
+  assert.ok(pkg.directorReport.score >= 0);
+  assert.ok(pkg.storyboard.shots.length >= 5);
+  assert.ok(pkg.music);
+  assert.ok(pkg.metadata);
+  assert.ok(pkg.brandKit.handle.text === '@me');
+  assert.ok(pkg.captions);
+  assert.ok(pkg.history.length >= 1);
+  assert.ok(pkg.referenceSheet.characters.length === 0 || Array.isArray(pkg.referenceSheet.characters));
+});
+
+
+test('keyframes interpolate with easing', () => {
+  const kfs = [{ timeMs: 0, scale: 1, easing: 'linear' }, { timeMs: 1000, scale: 2, easing: 'linear' }];
+  assert.equal(interpolateKeyframes(kfs, 'scale', 0), 1);
+  assert.equal(interpolateKeyframes(kfs, 'scale', 1000), 2);
+  assert.equal(interpolateKeyframes(kfs, 'scale', 500), 1.5);
+  assert.ok(Object.keys(EASINGS).length >= 6);
+  const f = buildKeyframeFilter(kfs, { width: 1920, height: 1080, fps: 60, durationMs: 1000 });
+  assert.ok(f && f.includes('zoompan'));
+});
+
+test('effects and export presets', () => {
+  assert.ok(listEffects().length >= 10);
+  assert.ok(buildEffectChain(['vignette', 'film-grain']).includes('vignette'));
+  assert.equal(effectFilter('nope'), null);
+  const p = resolveExport('tiktok');
+  assert.equal(p.width, 1080);
+  assert.equal(p.height, 1920);
+  assert.ok(listExportPresets().length >= 5);
+});
+
+test('audio mix applies volume and mute', () => {
+  const mix = buildAudioMix({ tracks: [{ id: 'a', volume: 0.5 }, { id: 'b', mute: true }], masterVolume: 1.0 });
+  assert.equal(mix.tracks[1].volume, 0);
+  assert.ok(audioMixFilter(mix).includes('volume='));
 });

@@ -33,7 +33,6 @@ test('health endpoint', async () => {
   const { server, base } = await start();
   try { const res = await fetch(`${base}/api/health`); assert.deepEqual(await res.json(), { ok: true }); } finally { server.close(); }
 });
-
 test('healthz liveness and readyz readiness', async () => {
   const { server, base } = await start();
   try {
@@ -47,7 +46,6 @@ test('healthz liveness and readyz readiness', async () => {
     assert.equal(body.checks.store, 'ok');
   } finally { server.close(); }
 });
-
 test('error responses use RFC 9457 problem details', async () => {
   const { server, base } = await start();
   try {
@@ -68,7 +66,6 @@ test('error responses use RFC 9457 problem details', async () => {
     if (r2.status === 404) assert.equal((await r2.json()).code, 'NOT_FOUND');
   } finally { server.close(); }
 });
-
 test('validation errors use problem details and keep the legacy error field', async () => {
   const { server, base } = await start();
   try {
@@ -84,7 +81,6 @@ test('validation errors use problem details and keep the legacy error field', as
     assert.equal(body.instance, '/api/knowledge');
   } finally { server.close(); }
 });
-
 test('idempotency key dedupes want creation', async () => {
   const { server, base } = await start();
   try {
@@ -100,7 +96,6 @@ test('idempotency key dedupes want creation', async () => {
     assert.equal(list.wants.length, 1);
   } finally { server.close(); }
 });
-
 test('chat SSE includes schema version and monotonic event ids', async () => {
   const { server, base } = await start();
   try {
@@ -248,7 +243,6 @@ test('drain flush persists queued writes', async () => {
   await s2.load();
   assert.equal(s2.data.wants.length, 5);
 });
-
 
 test('run reads and cancellation are scoped to the owning user', async () => {
   const { server, base } = await start();
