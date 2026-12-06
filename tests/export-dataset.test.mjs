@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { TraceGate } from '../lib/training/trace-gate.mjs';
 import { createLicenseReceipt } from '../lib/training/license-ledger.mjs';
 import { exportDataset } from '../scripts/export-dataset.mjs';
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const SEED_SCRIPT = join(ROOT, 'scripts', 'seed-run.mjs');
+const EXPORT_SCRIPT = join(ROOT, 'scripts', 'export-dataset.mjs');
 
 const teacher = { provider: 'ollama', model: 'qwen3-4b' };
 const license = createLicenseReceipt({
@@ -96,5 +102,39 @@ test('exporter fails closed for a gate rejection and still creates empty output 
     assert.equal(await readFile(join(outputDir, 'holdout.jsonl'), 'utf8'), '');
   } finally {
     await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test('CLI exports a seeded run and exits non-zero when persisted verification fails', async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'agent-metropolis-cli-'));
+  const stateFile = join(tempDir, 'state.json');
+  const successDir = join(tempDir, 'success');
+  const failureDir = join(tempDir, 'failure');
+  const env = { ...process.env, DATA_STATE_FILE: stateFile };
+  try {
+    execFileSync(process.execPath, [SEED_SCRIPT], { cwd: ROOT, env, encoding: 'utf8' });
+    const successOutput = execFileSync(process.execPath, [EXPORT_SCRIPT, '--holdout=0', `--output=${successDir}`], {
+      cwd: ROOT,
+      env,
+      encoding: 'utf8',
+    });
+    assert.match(successOutput, /Exported: 1/);
+    const records = (await readFile(join(successDir, 'train.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].verification.passed, true);
+
+    const state = JSON.parse(await readFile(stateFile, 'utf8'));
+    const run = Object.values(state.runs)[0];
+    run.verification.passed = false;
+    state.events[run.id].find((event) => event.type === 'verification').passed = false;
+    await writeFile(stateFile, JSON.stringify(state, null, 2));
+
+    assert.throws(
+      () => execFileSync(process.execPath, [EXPORT_SCRIPT, '--holdout=0', `--output=${failureDir}`], { cwd: ROOT, env, encoding: 'utf8' }),
+      (error) => error.status !== 0 && /Rejected/.test(`${error.stdout ?? ''}${error.stderr ?? ''}`),
+    );
+    assert.equal((await readFile(join(failureDir, 'train.jsonl'), 'utf8')), '');
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
   }
 });
