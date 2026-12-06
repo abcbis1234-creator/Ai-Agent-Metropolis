@@ -69,8 +69,8 @@ test('HyperFrames allocates separate lanes for overlapping clips and preserves t
   addClip(timeline, { trackId: 'text-1', duration: 1000, start: 1000, text: 'Overlay' });
 
   const html = buildHyperFramesHtml(timeline);
-  const videoLanes = [...html.matchAll(/class="clip video-clip"[^>]+data-track-index="(\\d+)"/g)].map((m) => Number(m[1]));
-  const textLane = Number(/class="clip text-clip"[^>]+data-track-index="(\\d+)"/.exec(html)?.[1]);
+  const videoLanes = [...html.matchAll(/class="clip video-clip"[^>]+data-track-index="(\d+)"/g)].map((m) => Number(m[1]));
+  const textLane = Number(/class="clip text-clip"[^>]+data-track-index="(\d+)"/.exec(html)?.[1]);
   assert.deepEqual(videoLanes, [0, 1]);
   assert.equal(textLane, 3);
 });
