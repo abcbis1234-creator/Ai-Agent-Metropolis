@@ -29,6 +29,7 @@
     "score": "node scripts/score.mjs",
     "score:selftest": "node scripts/score-selftest.mjs",
     "export:dataset": "node scripts/export-dataset.mjs",
+    "seed:run": "node scripts/seed-run.mjs",
     "genesis:foundry": "node scripts/genesis-foundry.mjs"
   }
 }
