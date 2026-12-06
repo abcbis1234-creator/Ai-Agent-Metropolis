@@ -26,7 +26,7 @@ test('HyperFrames composition maps the existing timeline to timed local-first HT
   assert.match(html, /data-height="1080"/);
   assert.match(html, /data-fps="60"/);
   assert.match(html, /data-no-timeline/);
-  assert.match(html, /data-duration="3"/);
+  assert.match(html, /data-duration="3\.25"/);
   assert.match(html, /<video[^>]+class="clip video-clip"[^>]+data-start="0"[^>]+data-duration="3"[^>]+data-track-index="0"/);
   assert.match(html, /<audio[^>]+class="clip audio-clip"[^>]+data-start="0\.25"[^>]+data-duration="3"[^>]+data-media-start="0"[^>]+data-track-index="1"/);
   assert.match(html, /class="clip text-clip"/);
