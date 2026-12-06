@@ -1,12 +1,12 @@
 import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve, sep, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
-import { once } from 'node:events';
 
 import { publicAgents } from './lib/agents.mjs';
-import { Store } from './lib/store.mjs';
+import { Store, recoverInterruptedRuns } from './lib/store.mjs';
 import { orchestrate } from './lib/orchestrator.mjs';
 import { createMetrics } from './lib/metrics.mjs';
 import { VectorMemory } from './lib/memory.mjs';
@@ -19,15 +19,29 @@ import { GodMode } from './lib/godmode.mjs';
 import { Chronicle } from './lib/chronicle.mjs';
 import { Town } from './lib/town.mjs';
 import { loadSkills, publicSkill } from './lib/skills.mjs';
+import { CapabilityRegistry } from './lib/capabilities.mjs';
+import { CitizenRegistry } from './lib/citizens.mjs';
+import { verifySignedCapabilityEvidence } from './lib/evaluation/capability-evidence.mjs';
 import { redact, redactError } from './lib/redact.mjs';
+import { planProject, exportProject, buildExports, FORMATS, PLATFORMS, ASPECTS, TONE_NAMES, PACE_NAMES, FPS_VALUES } from './lib/director.mjs';
+import { TEASER_DIR, isTeaserFilename, renderTeaser } from './lib/director-teaser.mjs';
 import { route as routeModel, listAvailableModels } from './lib/routing/free-first.mjs';
+import { classifyFailure } from './lib/failures.mjs';
 import { agentCard } from './lib/protocol/agent-card.mjs';
 import { toAgUiEvents, runStarted, runFinished, runError, sseFrame } from './lib/protocol/ag-ui.mjs';
 import { listTools } from './lib/tools.mjs';
-import { runEvolution, loadHarness, harnessSummary, reviewPatch, rollbackPatch } from './lib/evolution/gepa.mjs';
-import { chainCircuitBreaker } from './lib/circuit-breaker.mjs';
-import { runCanary, estimateRunCost, checkCeiling } from './lib/liveness.mjs';
-import { loadExploration, explorationSummary } from './lib/evolution/exploration.mjs';
+import { buildOrg } from './lib/dept/org.mjs';
+import { King } from './lib/dept/king.mjs';
+import { Metropolis } from './lib/dept/orchestrator.mjs';
+import { makePipelineAdapter } from './lib/dept/adapter.mjs';
+
+export const ORG_CONFIG = [
+  { id: 'math', toolSet: ['calculator'], heads: [{ id: 'arith-head', toolSet: ['calculator'], workerTypes: ['arithmetic', 'multi-step-math'], maxConcurrentWorkers: 10 }] },
+  { id: 'memory', toolSet: ['remember', 'recall'], heads: [{ id: 'memory-head', toolSet: ['remember', 'recall'], workerTypes: ['memory-remember', 'memory-recall'], maxConcurrentWorkers: 10 }] },
+  { id: 'retrieval', toolSet: ['recall', 'external_http'], heads: [{ id: 'retrieval-head', toolSet: ['recall', 'external_http'], workerTypes: ['research', 'multi-hop'], maxConcurrentWorkers: 10 }] },
+  { id: 'planning', toolSet: ['calculator', 'clock', 'recall'], heads: [{ id: 'planning-head', toolSet: ['calculator', 'clock', 'recall'], workerTypes: ['multi-step-plan', 'synthesis'], maxConcurrentWorkers: 10 }] },
+  { id: 'critique', toolSet: [], heads: [{ id: 'critique-head', toolSet: [], workerTypes: ['critique', 'review'], maxConcurrentWorkers: 10 }] },
+];
 
 const VIDEO_ENABLED = process.env.VILLAGE_VIDEO === '1' || process.env.VILLAGE_VIDEO === 'true';
 
@@ -37,6 +51,7 @@ const DATA_FILE = resolve(join(HERE, 'data', 'state.json'));
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_BODY = 64 * 1024;
+const MAX_MESSAGE = 20_000;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX = 120;
 const API_TOKEN = process.env.VILLAGE_API_TOKEN;
@@ -56,8 +71,12 @@ function send(res, status, body, extra = {}, head = false) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
   res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Length': buf.length, ...extra });
   head ? res.end() : res.end(buf);
+  return true;
 }
 function sendJson(res, status, data, head = false) { send(res, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8' }, head); }
+function sendProblem(res, status, problem, head = false) {
+  return send(res, status, JSON.stringify(problem), { 'Content-Type': 'application/problem+json; charset=utf-8' }, head);
+}
 
 // SSE schema version (#75). Bump when the event contract changes.
 const SSE_SCHEMA_VERSION = 1;
@@ -74,16 +93,38 @@ const ERROR_CODES = {
   415: 'UNSUPPORTED_MEDIA_TYPE', 422: 'UNPROCESSABLE', 429: 'RATE_LIMITED',
   503: 'UNAVAILABLE', 500: 'INTERNAL',
 };
+const ERROR_TITLES = {
+  400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found',
+  405: 'Method Not Allowed', 408: 'Request Timeout', 409: 'Conflict', 413: 'Payload Too Large',
+  415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests',
+  500: 'Internal Server Error', 503: 'Service Unavailable',
+};
+// RFC 9457 problem details. `error` and `code` are kept as extension members
+// for existing clients; new clients should branch on `code` / `status`.
 function sendError(res, status, message, hint = undefined, head = false) {
-  const body = { error: message, code: ERROR_CODES[status] ?? `HTTP_${status}` };
-  if (hint) body.hint = hint;
-  sendJson(res, status, body, head);
+  const problem = {
+    type: 'about:blank',
+    title: ERROR_TITLES[status] ?? `HTTP ${status}`,
+    status,
+    detail: message,
+    code: ERROR_CODES[status] ?? `HTTP_${status}`,
+    error: message,
+  };
+  if (hint) problem.hint = hint;
+  if (typeof res.problemInstance === 'string') problem.instance = res.problemInstance;
+  return sendProblem(res, status, problem, head);
 }
 
 // Idempotency (#8): dedupe side-effecting requests by client-supplied key.
 // A repeated Idempotency-Key returns the stored response instead of re-running.
-const idempotency = new Map(); // key -> { status, body, ts }
+// Keys are scoped by user and route: two users (or two endpoints) that happen
+// to pick the same key must not see each other's cached response.
+const idempotency = new Map(); // scoped key -> { status, body, ts }
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+function idempotencyKey(req, user, scope) {
+  const raw = req.headers['idempotency-key'];
+  return typeof raw === 'string' && raw.length ? `${user}:${scope}:${raw}` : null;
+}
 function idempotencyGet(key) {
   const e = idempotency.get(key);
   if (!e) return null;
@@ -103,19 +144,34 @@ function rateLimited(ip) {
 }
 setInterval(() => { const now = Date.now(); for (const [ip, b] of buckets) if (now - b.start > RATE_WINDOW_MS) buckets.delete(ip); }, RATE_WINDOW_MS).unref();
 
-function checkToken(req, url) {
+function checkToken(req) {
   if (!REQUIRE_TOKEN) return true;
+  // Header-only: a `?token=` fallback leaks the credential into access logs,
+  // browser history, Referer headers, and any proxy in between.
   const hdr = req.headers['authorization'];
-  const given = hdr?.startsWith('Bearer ') ? hdr.slice(7) : url.searchParams.get('token');
+  const given = hdr?.startsWith('Bearer ') ? hdr.slice(7) : null;
   if (!given) return false;
   const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 const userOf = (req) => String(req.headers['x-village-user'] ?? 'anon');
+const ownerOf = (record) => record?.user ?? 'anon';
+
+// Look up a run and enforce ownership in one place. Run IDs are unguessable,
+// but a leaked ID must not become a cross-user read/cancel capability.
+function ownedRun(ctx, runId, user) {
+  const run = ctx.store.getRun(runId);
+  if (!run) return { error: [404, 'run not found'] };
+  if (ownerOf(run) !== user) return { error: [403, 'forbidden'] };
+  return { run };
+}
 
 async function readJson(req, limit = MAX_BODY) {
-  const type = (req.headers['content-type'] ?? '').toLowerCase();
-  if (!type.startsWith('application/json')) { const e = new Error('Unsupported Media Type'); e.status = 415; throw e; }
+  // Accept application/json and structured-syntax suffixes such as
+  // application/merge-patch+json; reject anything else (including jsonp).
+  const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  const isJson = type === 'application/json' || /^application\/[a-z0-9.+-]+\+json$/.test(type);
+  if (!isJson) { const e = new Error('Unsupported Media Type'); e.status = 415; throw e; }
   let size = 0; const chunks = [];
   for await (const c of req) {
     size += c.length;
@@ -123,8 +179,15 @@ async function readJson(req, limit = MAX_BODY) {
     chunks.push(c);
   }
   if (size === 0) return {};
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  let parsed;
+  try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { const e = new Error('Invalid JSON'); e.status = 400; throw e; }
+  // Every route treats the body as an object. Rejecting null/arrays/primitives
+  // here avoids TypeError-driven 500s such as `null.message`.
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const e = new Error('JSON body must be an object'); e.status = 400; throw e;
+  }
+  return parsed;
 }
 
 async function serveStatic(req, res, pathname) {
@@ -145,10 +208,81 @@ async function serveStatic(req, res, pathname) {
   send(res, 200, data, { 'Content-Type': type }, head);
 }
 
+// Byte ranges keep <video> seeking responsive without adding a streaming
+// dependency. Invalid ranges get 416 as required by RFC 9110.
+function parseByteRange(header, size) {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!match) return 'invalid';
+  let start = match[1] === '' ? null : Number(match[1]);
+  let end = match[2] === '' ? null : Number(match[2]);
+  if (start === null && end === null) return 'invalid';
+  if (start === null) {
+    start = Math.max(0, size - end);
+    end = size - 1;
+  } else if (end === null || end >= size) {
+    end = size - 1;
+  }
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || start >= size) return 'invalid';
+  return { start, end };
+}
+
+async function serveTeaser(req, res, name, head) {
+  if (!isTeaserFilename(name)) return sendError(res, 404, 'teaser not found', undefined, head);
+  const filePath = resolve(join(TEASER_DIR, name));
+  if (!filePath.startsWith(TEASER_DIR + sep)) return sendError(res, 404, 'teaser not found', undefined, head);
+  let info;
+  try { info = await stat(filePath); } catch { info = null; }
+  if (!info || !info.isFile() || info.size === 0) return sendError(res, 404, 'teaser not found', undefined, head);
+
+  const size = info.size;
+  const headers = {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=3600',
+  };
+  const range = parseByteRange(req.headers.range, size);
+  if (range === 'invalid') {
+    res.writeHead(416, { ...SECURITY_HEADERS, ...headers, 'Content-Range': `bytes */${size}` });
+    res.end();
+    return true;
+  }
+  const start = range ? range.start : 0;
+  const end = range ? range.end : size - 1;
+  res.writeHead(range ? 206 : 200, {
+    ...SECURITY_HEADERS,
+    ...headers,
+    'Content-Length': end - start + 1,
+    ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+  });
+  if (head) {
+    res.end();
+    return true;
+  }
+  // Stream from disk so a long teaser never sits fully in memory.
+  const stream = createReadStream(filePath, { start, end });
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+  return true;
+}
+
 export function createApp({ store, metrics } = {}) {
   const _store = store ?? new Store(DATA_FILE);
   const _metrics = metrics ?? createMetrics();
   const _memory = new VectorMemory(_store);
+  const evidencePublicKey = process.env.CAPABILITY_EVIDENCE_PUBLIC_KEY?.replace(/\\n/g, '\n');
+  const _capabilities = new CapabilityRegistry(_store, {
+    evidenceVerifier: (evidence, capability) => {
+      const { attestation, ...submittedEvidence } = evidence;
+      return verifySignedCapabilityEvidence(attestation, {
+        publicKey: evidencePublicKey,
+        expectedKeyId: process.env.CAPABILITY_EVIDENCE_KEY_ID,
+        expectedManifestHash: capability.manifestHash,
+        expectedEvidence: submittedEvidence,
+      });
+    },
+  });
+  const _citizens = new CitizenRegistry(_store, _capabilities);
   const _aborts = new Map();
   const _archivist = new Archivist(_store);
   const _security = new SecurityReviewer({ store: _store, provider: defaultProvider(), llm: { chatStream, chatStreamWithFallback, providerChain } });
@@ -156,7 +290,14 @@ export function createApp({ store, metrics } = {}) {
   const _god = new GodMode(_store);
   const _chronicle = new Chronicle(_store);
   const _town = new Town(_store);
-  const ctx = { store: _store, metrics: _metrics, memory: _memory, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false };
+  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map() };
+
+  const _org = buildOrg({ departments: ORG_CONFIG });
+  const _king = new King({ budgetMaxUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 5) });
+  const _pipeline = makePipelineAdapter({ provider: defaultProvider(), store: _store, user: process.env.PIPELINE_SYSTEM_USER ?? 'system' });
+  const _metropolis = new Metropolis({ org: _org, king: _king, runPipeline: _pipeline });
+  ctx.king = _king;
+  ctx.metropolis = _metropolis;
 
   // Graceful drain (#4): stop accepting new runs, abort in-flight runs (their
   // SSE handlers emit 'cancelled'/'interrupted' and close), then flush the
@@ -173,8 +314,9 @@ export function createApp({ store, metrics } = {}) {
     _metrics.inc('requests');
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
+      res.problemInstance = url.pathname;
       const ip = req.socket.remoteAddress ?? 'unknown';
-      const isRun = req.method === 'POST' && /^\/api\/(conversations\/[^/]+\/chat|godmode|town\/tick)$/.test(url.pathname);
+      const isRun = req.method === 'POST' && /^\/api\/(conversations\/[^/]+\/chat|runs\/[^/]+\/resume|godmode|town\/tick)$/.test(url.pathname);
       // While draining, refuse new run-creating requests with 503 + Retry-After.
       if (ctx.draining && isRun) {
         res.setHeader('Retry-After', '5');
@@ -186,9 +328,12 @@ export function createApp({ store, metrics } = {}) {
         return sendError(res, 503, 'too many active runs', 'retry shortly', head);
       }
       if (url.pathname.startsWith('/api/') && rateLimited(ip)) return sendError(res, 429, 'Too Many Requests', 'slow down', head);
-      if (url.pathname.startsWith('/api/') && !checkToken(req, url)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (url.pathname.startsWith('/api/') && !checkToken(req)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
       const handled = await route(req, res, url, ctx);
-      if (handled) { _metrics.observeLatency(Date.now() - t0); return; }
+      // route() returns false only for non-API paths. Any other value means the
+      // response was already written, including `return sendJson(...)` helpers
+      // that used to leak `undefined` and trigger a second 405 write.
+      if (handled !== false) { _metrics.observeLatency(Date.now() - t0); return; }
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'Method Not Allowed', undefined, head);
       await serveStatic(req, res, url.pathname);
       _metrics.observeLatency(Date.now() - t0);
@@ -248,8 +393,66 @@ async function route(req, res, url, ctx) {
   }
   if (parts.length === 2 && parts[1] === 'metrics' && method === 'GET') { sendJson(res, 200, ctx.metrics.snapshot()); return true; }
   if (parts.length === 2 && parts[1] === 'providers' && method === 'GET') { sendJson(res, 200, { providers: listProviders(), default: defaultProvider() }); return true; }
-  if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'health' && method === 'GET') { sendJson(res, 200, { ...(await probeAllProviders()), breakers: providerHealth() }); return true; }
+  if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'health' && method === 'GET') { sendJson(res, 200, { ...(await probeAllProviders({ force: true })), breakers: providerHealth() }); return true; }
   if (parts.length === 2 && parts[1] === 'agents' && method === 'GET') { sendJson(res, 200, { agents: publicAgents() }); return true; }
+  // Creative workbench: a deterministic, offline pre-production plan.
+  if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'formats' && method === 'GET') {
+    sendJson(res, 200, {
+      formats: Object.entries(FORMATS).map(([id, meta]) => ({ id, ...meta })),
+      platforms: Object.entries(PLATFORMS).map(([id, data]) => ({ id, label: data.label, aspect: data.aspect, durationSeconds: data.durationSeconds })),
+      aspects: Object.keys(ASPECTS),
+      tones: TONE_NAMES,
+      paces: PACE_NAMES,
+      fps: FPS_VALUES,
+    });
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'plan' && method === 'POST') {
+    const body = await readJson(req);
+    try {
+      const plan = planProject(body);
+      sendJson(res, 200, { plan, exports: buildExports(plan) });
+    } catch (e) {
+      const status = Number.isInteger(e?.status) ? e.status : 500;
+      if (status >= 500) console.error('[director]', redactError(e));
+      sendError(res, status, status >= 500 ? 'failed to build the plan' : e.message);
+    }
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'export' && method === 'POST') {
+    const body = await readJson(req, 256 * 1024);
+    try {
+      sendJson(res, 200, exportProject(body));
+    } catch (e) {
+      const status = Number.isInteger(e?.status) ? e.status : 500;
+      if (status >= 500) console.error('[director]', redactError(e));
+      sendError(res, status, status >= 500 ? 'failed to export the plan' : e.message);
+    }
+    return true;
+  }
+  // Render the plan as a silent palette-card MP4. This is optional: when
+  // ffmpeg is not installed the endpoint reports 503 and the page still works.
+  if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'teaser' && method === 'POST') {
+    const body = await readJson(req, 512 * 1024);
+    try {
+      const teaser = await renderTeaser(body.plan);
+      sendJson(res, 200, { ok: true, ...teaser });
+    } catch (e) {
+      const status = Number.isInteger(e?.status) ? e.status : 500;
+      if (status >= 500) console.error('[director]', redactError(e));
+      sendError(
+        res,
+        status,
+        status >= 500 && status !== 503 ? 'failed to render the teaser' : e.message,
+        status === 503 ? 'install ffmpeg or set FFMPEG_PATH, then retry' : undefined,
+      );
+    }
+    return true;
+  }
+  if (parts.length === 4 && parts[1] === 'director' && parts[2] === 'teaser' && (method === 'GET' || method === 'HEAD')) {
+    await serveTeaser(req, res, parts[3], method === 'HEAD');
+    return true;
+  }
   // Risk-aware model routing (#40): pick a cost/complexity tier for a task.
   if (parts.length === 2 && parts[1] === 'route' && method === 'POST') {
     const body = await readJson(req);
@@ -286,8 +489,8 @@ async function route(req, res, url, ctx) {
   }
   if (parts.length === 3 && parts[1] === 'conversations' && method === 'GET') {
     const c = ctx.store.getConversation(parts[2]);
-    if (!c) return sendJson(res, 404, { error: 'not found' });
-    if (c.user !== user) return sendJson(res, 403, { error: 'forbidden' });
+    if (!c) return sendError(res, 404, 'not found');
+    if (ownerOf(c) !== user) return sendError(res, 403, 'forbidden');
     sendJson(res, 200, c); return true;
   }
   if (parts.length === 4 && parts[1] === 'conversations' && parts[3] === 'fork' && method === 'POST') {
@@ -302,42 +505,49 @@ async function route(req, res, url, ctx) {
   }
 
   if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'cancel' && method === 'POST') {
+    const owned = ownedRun(ctx, parts[2], user);
+    if (owned.error) return sendError(res, ...owned.error);
     const ac = ctx.aborts.get(parts[2]);
-    if (!ac) return sendJson(res, 404, { error: 'not tracked' });
+    if (!ac) return sendError(res, 409, `run is ${owned.run.status}`);
     ctx.metrics.inc('cancels');
     ac.abort();
     sendJson(res, 200, { cancelled: true }); return true;
   }
-  if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'events' && method === 'GET') {
-    const run = ctx.store.getRun(parts[2]);
-    if (!run) return sendJson(res, 404, { error: 'not found' });
-    sendJson(res, 200, { run, events: ctx.store.listEvents(parts[2]) }); return true;
+  if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'suspend' && method === 'POST') {
+    const owned = ownedRun(ctx, parts[2], user);
+    if (owned.error) return sendError(res, ...owned.error);
+    const run = owned.run;
+    if (run.status !== 'running') return sendError(res, 409, `run is ${run.status}`);
+    run.status = 'suspended';
+    await ctx.store.save();
+    ctx.metrics.inc('cancels');
+    ctx.writers.get(parts[2])?.('suspended', { type: 'suspended', runId: parts[2] });
+    sendJson(res, 200, { suspended: true, run }); return true;
   }
-  if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'orchestration' && method === 'GET') {
-    const run = ctx.store.getRun(parts[2]);
-    if (!run) return sendJson(res, 404, { error: 'not found' });
-    if (run.user && run.user !== user) return sendJson(res, 403, { error: 'forbidden' });
-    const events = ctx.store.listEvents(parts[2]);
-    const score = [...events].reverse().find((e) => e.type === 'orchestration_score');
-    const telemetry = [...events].reverse().find((e) => e.type === 'telemetry_summary');
-    sendJson(res, 200, {
-      runId: parts[2],
-      orchestrationScore: score ?? null,
-      telemetry: telemetry?.telemetry ?? null,
-    });
-    return true;
+  if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'checkpoints' && method === 'GET') {
+    const owned = ownedRun(ctx, parts[2], user);
+    if (owned.error) return sendError(res, ...owned.error);
+    sendJson(res, 200, { run: owned.run, checkpoints: ctx.store.listCheckpoints(parts[2]) }); return true;
+  }
+  if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'events' && method === 'GET') {
+    const owned = ownedRun(ctx, parts[2], user);
+    if (owned.error) return sendError(res, ...owned.error);
+    sendJson(res, 200, { run: owned.run, events: ctx.store.listEvents(parts[2]) }); return true;
   }
   if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'resume' && method === 'POST') {
     await handleResume(req, res, parts[2], ctx, user); return true;
   }
   if (parts.length === 4 && parts[1] === 'runs' && parts[3] === 'export' && method === 'GET') {
-    const run = ctx.store.getRun(parts[2]);
-    if (!run) return sendError(res, 404, 'not found');
+    const owned = ownedRun(ctx, parts[2], user);
+    if (owned.error) return sendError(res, ...owned.error);
+    const run = owned.run;
     const conv = ctx.store.getConversation(run.conversationId);
     // Redact secrets from the export body before signing (#11/#20). The
     // signature covers the redacted content so it stays verifiable.
     const safe = redact({ run, conversation: conv, events: ctx.store.listEvents(parts[2]) });
-    const signed = signExport(safe);
+    let signed;
+    try { signed = signExport(safe); }
+    catch (e) { return sendError(res, 503, e.message); }
     res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="run-${parts[2]}.json"` });
     res.end(JSON.stringify(signed, null, 2));
     return true;
@@ -373,7 +583,7 @@ async function route(req, res, url, ctx) {
     const archivist = new Archivist(ctx.store);
     const q = url.searchParams.get('q') ?? '';
     const results = archivist.retrieve(q, { user });
-    sendJson(res, 200, { results: results.map((r) => ({ id: r.memory.id, type: r.memory.type ?? 'episodic', text: r.memory.text, score: Number(r.score.toFixed(3)), relevance: Number(r.relevance.toFixed(3)), recency: Number(r.recency.toFixed(3)), importance: r.memory.importance, provenance: r.memory.provenance ?? [] })) });
+    sendJson(res, 200, { results: results.map((r) => ({ id: r.memory.id, type: r.memory.type ?? 'episodic', text: r.memory.text, score: Number(r.score.toFixed(3)), relevance: Number(r.relevance.toFixed(3)), recency: Number(r.recency.toFixed(3)), importance: r.memory.importance, provenance: r.memory.provenance ?? [], derivedFrom: r.memory.derivedFrom ?? [], stale: Boolean(r.stale), staleReasons: r.staleReasons ?? [] })) });
     return true;
   }
   if (parts.length === 3 && parts[1] === 'memory' && parts[2] === 'consolidate' && method === 'POST') {
@@ -392,7 +602,7 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (parts.length === 3 && parts[1] === 'memory' && parts[2] === 'stats' && method === 'GET') {
-    sendJson(res, 200, ctx.archivist.stats());
+    sendJson(res, 200, ctx.archivist.stats({ user }));
     return true;
   }
 
@@ -403,7 +613,7 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (parts.length === 2 && parts[1] === 'wants' && method === 'POST') {
-    const idemKey = req.headers['idempotency-key'];
+    const idemKey = idempotencyKey(req, user, 'wants');
     if (idemKey) { const c = idempotencyGet(idemKey); if (c) { sendJson(res, c.status, c.body); return true; } }
     const body = await readJson(req);
     try {
@@ -419,7 +629,7 @@ async function route(req, res, url, ctx) {
     try {
       sendJson(res, 200, ctx.wants.claim(parts[2], { by: 'citizen' }));
     } catch (e) {
-      sendJson(res, 409, { error: e.message });
+      sendError(res, 409, e.message);
     }
     return true;
   }
@@ -428,7 +638,7 @@ async function route(req, res, url, ctx) {
     try {
       sendJson(res, 200, ctx.wants.fulfill(parts[2], { by: body.agent ?? 'citizen', result: body.result ?? '' }));
     } catch (e) {
-      sendJson(res, 409, { error: e.message });
+      sendError(res, 409, e.message);
     }
     return true;
   }
@@ -436,14 +646,14 @@ async function route(req, res, url, ctx) {
     try {
       sendJson(res, 200, ctx.wants.cancel(parts[2], { user }));
     } catch (e) {
-      sendJson(res, 409, { error: e.message });
+      sendError(res, 409, e.message);
     }
     return true;
   }
 
   /* --- town: god mode + world events --- */
   if (parts.length === 2 && parts[1] === 'godmode' && method === 'POST') {
-    const idemKey = req.headers['idempotency-key'];
+    const idemKey = idempotencyKey(req, user, 'godmode');
     if (idemKey) { const c = idempotencyGet(idemKey); if (c) { sendJson(res, c.status, c.body); return true; } }
     const body = await readJson(req);
     try {
@@ -467,18 +677,24 @@ async function route(req, res, url, ctx) {
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    let last = 0;
+    // Track a cursor into the append-only world log rather than the last
+    // timestamp: several events can share a millisecond, and a `ts > last`
+    // filter would silently drop all but the first of them.
+    let cursor = 0;
     const flush = () => {
-      for (const e of ctx.store.data.world ?? []) {
-        if (e.ts > last) {
-          try { res.write(`event: world_event\ndata: ${JSON.stringify(e)}\n\n`); } catch { return; }
-          last = e.ts;
-        }
+      const world = ctx.store.data.world ?? [];
+      if (world.length < cursor) cursor = 0; // world was reset/replaced
+      for (; cursor < world.length; cursor++) {
+        const e = world[cursor];
+        try { res.write(`event: world_event\ndata: ${JSON.stringify(e)}\n\n`); }
+        catch { return; }
       }
     };
     flush();
     const timer = setInterval(flush, 2000);
-    req.on('close', () => clearInterval(timer));
+    // `req` 'close' can fire when the request body is consumed, which for a
+    // GET is immediately; `res` 'close' tracks the actual response lifetime.
+    res.on('close', () => clearInterval(timer));
     return true;
   }
 
@@ -493,7 +709,7 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (parts.length === 3 && parts[1] === 'town' && parts[2] === 'tick' && method === 'POST') {
-    const idemKey = req.headers['idempotency-key'];
+    const idemKey = idempotencyKey(req, user, 'town-tick');
     if (idemKey) { const c = idempotencyGet(idemKey); if (c) { sendJson(res, c.status, c.body); return true; } }
     const result = ctx.town.tick({ user });
     if (idemKey) idempotencySet(idemKey, 200, result);
@@ -501,38 +717,72 @@ async function route(req, res, url, ctx) {
     return true;
   }
 
-  /* --- city evolution: GEPA harness patches (review-gated) + exploration graph --- */
-  if (parts.length >= 3 && parts[1] === 'city' && parts[2] === 'evolve') {
-    if (parts.length === 3 && method === 'GET') {
-      sendJson(res, 200, harnessSummary(await loadHarness()));
-      return true;
+  /* --- Genesis: versioned capability registry --- */
+  if (parts.length === 2 && parts[1] === 'capabilities' && method === 'GET') {
+    const status = url.searchParams.get('status') ?? undefined;
+    sendJson(res, 200, { capabilities: ctx.capabilities.list({ status }) });
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'capabilities' && method === 'POST') {
+    const body = await readJson(req);
+    try {
+      const capability = await ctx.capabilities.propose(body, { createdBy: user });
+      sendJson(res, 201, capability);
+    } catch (error) {
+      sendError(res, error.code === 'CAPABILITY_EXISTS' ? 409 : 422, error.message);
     }
-    if (parts.length === 4 && parts[3] === 'exploration' && method === 'GET') {
-      sendJson(res, 200, explorationSummary(await loadExploration()));
-      return true;
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'capabilities' && method === 'GET') {
+    const capability = ctx.capabilities.get(decodeURIComponent(parts[2]));
+    if (!capability) return sendError(res, 404, 'capability not found');
+    sendJson(res, 200, capability);
+    return true;
+  }
+
+  /* --- Genesis: persistent citizen identities and approved skill assignments --- */
+  if (parts.length === 2 && parts[1] === 'citizens' && method === 'GET') {
+    sendJson(res, 200, { citizens: ctx.citizens.list({ owner: user }) });
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'citizens' && method === 'POST') {
+    const body = await readJson(req);
+    try {
+      const citizen = await ctx.citizens.create(body, { owner: user });
+      sendJson(res, 201, citizen);
+    } catch (error) {
+      sendError(res, error.code === 'CITIZEN_EXISTS' ? 409 : 422, error.message);
     }
-    if (parts.length === 3 && method === 'POST') {
-      const body = await readJson(req);
-      const result = await runEvolution({ store: ctx.store, provider: body.provider ?? defaultProvider(), limit: body.limit ?? 20 });
-      sendJson(res, result.status === 'pending_review' ? 202 : 200, result);
-      return true;
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'citizens' && method === 'GET') {
+    const citizen = ctx.citizens.get(decodeURIComponent(parts[2]), { owner: user });
+    if (!citizen) return sendError(res, 404, 'citizen not found');
+    sendJson(res, 200, citizen);
+    return true;
+  }
+  if (parts.length === 4 && parts[1] === 'citizens' && parts[3] === 'skills' && method === 'GET') {
+    const citizen = ctx.citizens.get(decodeURIComponent(parts[2]), { owner: user });
+    if (!citizen) return sendError(res, 404, 'citizen not found');
+    sendJson(res, 200, { skills: Object.values(citizen.skills) });
+    return true;
+  }
+  if (parts.length === 4 && parts[1] === 'citizens' && parts[3] === 'skills' && method === 'POST') {
+    const body = await readJson(req);
+    try {
+      const result = await ctx.citizens.assignApprovedSkill(
+        decodeURIComponent(parts[2]),
+        body.capabilityId,
+        { owner: user, assignedBy: user },
+      );
+      sendJson(res, 201, result);
+    } catch (error) {
+      const status = error.code === 'CITIZEN_NOT_FOUND' ? 404
+        : error.code === 'CAPABILITY_NOT_APPROVED' ? 409
+          : error.code === 'SKILL_ALREADY_ASSIGNED' ? 409 : 422;
+      sendError(res, status, error.message);
     }
-    if (parts.length === 5 && parts[4] === 'review' && method === 'POST') {
-      const body = await readJson(req);
-      try {
-        const patch = await reviewPatch(parts[3], { decision: body.decision, reviewer: body.reviewer ?? user, note: body.note ?? '' });
-        sendJson(res, 200, patch);
-      } catch (e) { sendJson(res, 409, { error: e.message }); }
-      return true;
-    }
-    if (parts.length === 5 && parts[4] === 'rollback' && method === 'POST') {
-      const body = await readJson(req);
-      try {
-        const patch = await rollbackPatch(parts[3], { reviewer: body.reviewer ?? user, note: body.note ?? '' });
-        sendJson(res, 200, patch);
-      } catch (e) { sendJson(res, 409, { error: e.message }); }
-      return true;
-    }
+    return true;
   }
 
   if (parts.length === 2 && parts[1] === 'knowledge') {
@@ -543,7 +793,7 @@ async function route(req, res, url, ctx) {
     }
     if (method === 'POST') {
       const body = await readJson(req);
-      if (typeof body.text !== 'string' || !body.text.trim()) return sendJson(res, 422, { error: 'text required' });
+      if (typeof body.text !== 'string' || !body.text.trim()) return sendError(res, 422, 'text required');
       const m = await ctx.memory.add(body.text.trim(), body.tags ?? [], user);
       sendJson(res, 201, m); return true;
     }
@@ -551,22 +801,38 @@ async function route(req, res, url, ctx) {
 
   if (parts.length === 2 && parts[1] === 'feedback' && method === 'POST') {
     const body = await readJson(req);
-    if (typeof body.text !== 'string' || !body.text.trim()) return sendJson(res, 422, { error: 'text required' });
+    if (typeof body.text !== 'string' || !body.text.trim()) return sendError(res, 422, 'text required');
     const m = await ctx.memory.add(`[feedback] ${body.text.trim()}`, body.tags ?? [], user);
     sendJson(res, 201, m); return true;
   }
 
-  // Liveness proxy + pre-run cost estimate (Law C2, C3)
-  if (parts.length === 2 && parts[1] === 'health' && method === 'GET') {
-    const canary = await runCanary({ provider: 'mock' });
-    sendJson(res, canary.ok ? 200 : 503, { ok: canary.ok, canary });
+  // King: exception-only gate (21 CFR §11.50 signature + budget breaker).
+  if (parts.length === 4 && parts[1] === 'king' && parts[2] === 'approve' && method === 'POST') {
+    const body = await readJson(req);
+    try {
+      const record = ctx.king.approve({
+        requestId: parts[3],
+        artifactHash: body.artifactHash,
+        meaning: body.meaning,
+        approver: body.approver,
+      });
+      sendJson(res, 200, record);
+    } catch (e) {
+      sendJson(res, 422, { error: e.message });
+    }
     return true;
   }
-  if (parts.length === 2 && parts[1] === 'estimate' && method === 'POST') {
-    const body = await readJson(req);
-    const estimate = estimateRunCost({ model: body.model, estimatedInputTokens: body.inputTokens, estimatedOutputTokens: body.outputTokens, estimatedToolCalls: body.toolCalls });
-    const ceiling = checkCeiling(estimate.estimatedUSD, body.ceilingUSD ?? 1.00);
-    sendJson(res, 200, { estimate, ceiling });
+  if (parts.length === 3 && parts[1] === 'king' && parts[2] === 'pending' && method === 'GET') {
+    sendJson(res, 200, {
+      pending: [...ctx.king.approvals.values()],
+      spent: ctx.king.spent,
+      tripped: ctx.king.tripped,
+    });
+    return true;
+  }
+  // City stats: departments + head health + king state.
+  if (parts.length === 3 && parts[1] === 'city' && parts[2] === 'stats' && method === 'GET') {
+    sendJson(res, 200, ctx.metropolis?.stats() ?? { heads: {}, spent: 0, tripped: false });
     return true;
   }
 
@@ -577,11 +843,11 @@ async function route(req, res, url, ctx) {
 async function handleChat(req, res, conversationId, ctx, user) {
   const conversation = ctx.store.getConversation(conversationId);
   if (!conversation) return sendError(res, 404, 'conversation not found');
-  if (conversation.user !== user) return sendError(res, 403, 'forbidden');
+  if (ownerOf(conversation) !== user) return sendError(res, 403, 'forbidden');
 
   // Idempotency (#8): a reused Idempotency-Key must not trigger a second run.
   // Chat is a stream, so we refuse the duplicate with 409 + the original run id.
-  const idemKey = req.headers['idempotency-key'];
+  const idemKey = idempotencyKey(req, user, `chat:${conversationId}`);
   if (idemKey) {
     const c = idempotencyGet(idemKey);
     if (c) return sendError(res, 409, 'duplicate request (idempotency key already used)', `original run: ${c.body?.runId ?? 'unknown'}`);
@@ -589,12 +855,13 @@ async function handleChat(req, res, conversationId, ctx, user) {
 
   const body = await readJson(req);
   if (typeof body.message !== 'string' || !body.message.trim()) return sendError(res, 422, 'message required');
+  if (body.message.length > MAX_MESSAGE) return sendError(res, 422, `message exceeds ${MAX_MESSAGE} characters`);
 
   ctx.metrics.inc('chats');
   await ctx.store.appendMessage(conversationId, { role: 'user', content: body.message });
 
   const provider = body.provider ?? conversation.provider ?? defaultProvider();
-  const run = ctx.store.createRun({ conversationId, provider, user });
+  const run = ctx.store.createRun({ conversationId, provider, user, mission: body.message });
   if (idemKey) idempotencySet(idemKey, 200, { runId: run.id, status: 'streaming' });
   await streamRun(req, res, { ctx, user, conversationId, runId: run.id, message: body.message, provider, resume: false });
 }
@@ -604,22 +871,26 @@ async function handleChat(req, res, conversationId, ctx, user) {
 // checkpointed (so side-effecting tools never re-run) and re-emits their
 // cached outputs as events.
 async function handleResume(req, res, runId, ctx, user) {
-  const run = ctx.store.getRun(runId);
-  if (!run) return sendJson(res, 404, { error: 'run not found' });
+  const owned = ownedRun(ctx, runId, user);
+  if (owned.error) return sendError(res, ...owned.error);
+  const run = owned.run;
   const conversation = ctx.store.getConversation(run.conversationId);
-  if (!conversation) return sendJson(res, 404, { error: 'conversation not found' });
-  if (run.user && run.user !== user) return sendJson(res, 403, { error: 'forbidden' });
-  if (run.status === 'running') return sendJson(res, 409, { error: 'run is still in progress' });
+  if (!conversation) return sendError(res, 404, 'conversation not found');
+  if (ownerOf(conversation) !== user) return sendError(res, 403, 'forbidden');
+  if (run.status === 'running') return sendError(res, 409, 'run is still in progress');
 
   // Recover the original request from the conversation's last user message.
   const lastUser = [...conversation.messages].reverse().find((m) => m.role === 'user');
-  if (!lastUser?.content) return sendJson(res, 422, { error: 'no user message to resume' });
+  if (!lastUser?.content) return sendError(res, 422, 'no user message to resume');
 
   ctx.metrics.inc('chats');
-  // Reset the run to running; prior events/checkpoints are preserved.
+  // Reset the run to running; prior events/checkpoints are preserved, but a
+  // stale terminal error must not linger on the resumed run.
   run.status = 'running';
+  delete run.error;
+  delete run.finishedAt;
   await ctx.store.save();
-  await streamRun(req, res, { ctx, user, conversationId: run.conversationId, runId, message: lastUser.content, provider: run.provider ?? defaultProvider(), resume: true });
+  await streamRun(req, res, { ctx, user, conversationId: run.conversationId, runId, message: run.mission || lastUser.content, provider: run.provider ?? defaultProvider(), resume: true });
 }
 
 // Shared SSE streaming for a run (new or resumed). Wires the abort controller,
@@ -631,100 +902,87 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Run-Id': runId, 'X-SSE-Schema': String(SSE_SCHEMA_VERSION) });
 
   let closed = false;
-  req.on('close', () => { closed = true; });
-  // Per-client backpressure budget (~256 KiB). When writableLength exceeds this,
-  // we drop non-critical events or error out the run stream.
-  let budget = 256 * 1024;
-  let budgetTimer = null;
-  const BUDGET_TIMEOUT = 3_000; // ms to wait for drain before dropping
-  // SSE event IDs (#3): each event carries a monotonic `id:` so a reconnecting
-  // client can send Last-Event-ID and receive only the events it missed.
-  let seq = 0;
-  const emit = async (event, data, { critical = false } = {}) => {
+  let suspended = false;
+  let lastPhase = 'queued';
+
+  // SSE event IDs (#3): every persisted event carries the store's monotonic
+  // `seq` as its `id:`. A reconnect with Last-Event-ID therefore resumes
+  // exactly where the client stopped; SSE-only liveness heartbeats carry no
+  // id and never advance the replay cursor. Client disconnect aborts the
+  // orchestrator so a dead browser does not keep burning provider budget.
+  const emit = (event, data, id) => {
     if (closed) return;
-    seq += 1;
-    const payload = { ...data, _seq: seq };
-    const frame = `id: ${seq}\nevent: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-    if (!res.write(frame)) {
-      // Backpressure: body buffer full. Await drain with a timeout before
-      // dropping non-critical events to avoid OOM.
-      if (!budgetTimer) {
-        budgetTimer = setTimeout(() => {
-          budgetTimer = null;
-          budget = 256 * 1024; // reset after timeout
-        }, BUDGET_TIMEOUT);
-        await once(res, 'drain');
-        budgetTimer = null;
-        budget = 256 * 1024;
-      } else {
-        await once(res, 'drain');
-        budget = 256 * 1024;
-      }
-      // After drain, re-attempt. If still fails and not critical, drop silently.
-      if (!res.write(frame)) {
-        if (!critical) {
-          return; // drop non-critical frame silently
-        }
-        try { res.end(); } catch {}
-        closed = true;
-        return;
-      }
-    }
-    // Track budget: each ~300-byte event consumes from the per-client budget.
-    // In a single-connection deployment we approximate by resetting after drain.
-    const estBytes = Buffer.byteLength(frame, 'utf8');
-    budget -= estBytes;
-    if (budget < 0) budget = 0;
+    const idLine = id == null ? '' : `id: ${id}\n`;
+    try { res.write(`${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
+    catch { closed = true; try { ac.abort(); } catch { /* already closed */ } }
   };
-  await emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION });
+  res.on('close', () => {
+    if (closed || res.writableEnded) return;
+    closed = true;
+    try { ac.abort(); } catch { /* already closed */ }
+  });
 
-  // Per-chain circuit breaker + doom-loop detection (Law C1)
-  const cbCheck = chainCircuitBreaker.check(conversationId, 0.05); // conservative estimate
-  if (!cbCheck.ok) {
-    await emit('circuit_breaker', cbCheck);
-    await ctx.store.finishRun(runId, { status: 'halted', error: `circuit breaker: ${cbCheck.reason}` });
-    try { res.end(); } catch {}
-    return;
-  }
-
-  // Replay missed events on reconnect (#3). The store already has every event
-  // with its seq; a client that reconnects with Last-Event-ID gets the gap.
+  // Replay missed events on reconnect (#3) BEFORE emitting any new event, so
+  // the client's replay cursor moves forward monotonically. A live `run_id`
+  // marker follows the replay but carries no id and is not persisted; sending
+  // a freshly persisted run_id first would give the client a high id followed
+  // by the lower ids it actually missed.
   const lastEventId = Number(req.headers['last-event-id']);
-  if (Number.isInteger(lastEventId) && lastEventId > 0) {
+  const replaying = Number.isInteger(lastEventId) && lastEventId > 0;
+  if (replaying) {
     for (const e of ctx.store.listEvents(runId)) {
-      if (e.seq > lastEventId) {
-        try { await emit(e.type, e); } catch { closed = true; break; }
-      }
+      if (e.seq <= lastEventId) continue;
+      emit(e.type, e, e.seq);
+      if (closed) break;
     }
+    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, resumedFrom: lastEventId });
+  } else {
+    const runEvent = ctx.store.appendEvent(runId, { type: 'run_id', runId, schemaVersion: SSE_SCHEMA_VERSION });
+    // Keep the live payload backward compatible (`runId` first); replay sends
+    // the persisted record, which also carries `type` and `seq`.
+    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, seq: runEvent.seq }, runEvent.seq);
   }
+  ctx.writers.set(runId, emit);
 
-  // Heartbeat comment frame to keep idle proxies from reaping the socket.
-  const HEARTBEAT_INTERVAL = 15_000; // 15s
-  const hbTimer = setInterval(() => {
-    if (!closed && !res.writableEnded) {
-      try { res.write(':\n\n'); } catch { /* ignore */ }
-    }
-  }, HEARTBEAT_INTERVAL);
-  hbTimer.unref();
+  // Heartbeat (DUR-030): the orchestrator persists a heartbeat per event; the
+  // SSE stream also emits one every 15s so a client can distinguish a long
+  // model call from a dead connection.
+  const heartbeat = setInterval(() => {
+    const at = Date.now();
+    ctx.store.heartbeat?.(runId, { phase: lastPhase });
+    emit('heartbeat', { runId, phase: lastPhase, at });
+  }, 15_000);
+  heartbeat.unref?.();
 
   try {
     for await (const evt of orchestrate({ message, provider, user, store: ctx.store, conversationId, runId, signal: ac.signal, resume })) {
-      await emit(evt.type, evt);
+      if (evt.phase) lastPhase = evt.phase;
+      emit(evt.type, evt, evt.seq);
+      if (evt.type === 'suspended') suspended = true;
       if (evt.type === 'security_decision' && (evt.decision.verdict === 'deny')) ctx.metrics.inc('securityDenials');
       if (evt.type === 'critique' && evt.verdict.overall === 'reject') ctx.metrics.inc('criticRejects');
       if (evt.type === 'message_end') await ctx.store.appendMessage(conversationId, { role: 'agent', agentId: evt.agentId, content: evt.content });
     }
-    await ctx.store.finishRun(runId, { status: 'ok' });
+    await ctx.store.finishRun(runId, { status: suspended ? 'suspended' : 'ok' });
   } catch (err) {
     if (err.name === 'AbortError') {
       const status = ctx.draining ? 'interrupted' : 'cancelled';
+      const failure = classifyFailure({ type: status, message: err.message });
+      const record = ctx.store.appendEvent(runId, { type: status, runId, status, failure });
+      emit(status, record, record.seq);
       await ctx.store.finishRun(runId, { status });
-      await emit(status === 'interrupted' ? 'interrupted' : 'cancelled', { runId, status });
     }
-    else { console.error('[chat]', err); await ctx.store.finishRun(runId, { status: 'error', error: err.message }); await emit('error', { message: err.message }); }
+    else {
+      console.error('[chat]', err);
+      const failure = classifyFailure(err);
+      const record = ctx.store.appendEvent(runId, { type: 'error', runId, message: err.message, failure });
+      emit('error', record, record.seq);
+      await ctx.store.finishRun(runId, { status: 'error', error: err.message });
+    }
   } finally {
+    clearInterval(heartbeat);
+    ctx.writers.delete(runId);
     ctx.aborts.delete(runId);
-    clearInterval(hbTimer);
     if (!closed) { try { res.end(); } catch {} }
   }
 }
@@ -861,70 +1119,9 @@ async function handleVideo(req, res, url, ctx, user) {
   if (seg[0] === 'plan' && method === 'POST') {
     const body = await readJson(req);
     if (typeof body.message !== 'string' || !body.message.trim()) return sendError(res, 422, 'message required');
-    const trendReferences = Array.isArray(body.trendReferences) ? body.trendReferences : [];
-    const plan = pipeline.fallbackPlan({ message: body.message, durationMs: body.durationMs ?? 15000, styleBrief: body.styleBrief });
-    const plannerPrompt = pipeline.buildVideoPlanPrompt({ message: body.message, durationMs: body.durationMs ?? 15000, platform: plan.platform, styleBrief: body.styleBrief, trendReferences });
-    sendJson(res, 200, { plan, plannerPrompt, checklist: pipeline.renderChecklist(), ffmpeg: await render.ffmpegAvailable() });
+    const plan = pipeline.fallbackPlan({ message: body.message, durationMs: body.durationMs ?? 15000 });
+    sendJson(res, 200, { plan, checklist: pipeline.renderChecklist(), ffmpeg: await render.ffmpegAvailable() });
     return;
-  }
-  if (seg[0] === 'storyboard' && method === 'POST') {
-    const body = await readJson(req);
-    if (typeof body.brief !== 'string' || !body.brief.trim()) return sendError(res, 422, 'brief required');
-    const storyboard = await import('./lib/video/storyboard.mjs');
-    const sb = storyboard.buildStoryboard({ brief: body.brief, arc: body.arc, durationMs: body.durationMs ?? 15000, platform: body.platform ?? 'tiktok' });
-    const plannerPrompt = storyboard.buildStoryboardPrompt({ brief: body.brief, arc: sb.arc, durationMs: body.durationMs ?? 15000, platform: body.platform ?? 'tiktok', trendReferences: Array.isArray(body.trendReferences) ? body.trendReferences : [] });
-    return sendJson(res, 200, { storyboard: sb, plannerPrompt });
-  }
-  if (seg[0] === 'camera-moves' && method === 'GET') {
-    const { movesByFeeling, listCameraMoves } = await import('./lib/video/camera.mjs');
-    const feeling = url.searchParams.get('feeling');
-    const moves = feeling ? movesByFeeling(feeling) : listCameraMoves();
-    return sendJson(res, 200, { count: moves.length, moves });
-  }
-  if (seg[0] === 'captions' && method === 'POST') {
-    const body = await readJson(req);
-    const { buildCaptionSpec } = await import('./lib/video/captions.mjs');
-    const spec = buildCaptionSpec({ words: Array.isArray(body.words) ? body.words : [], preset: body.preset ?? 'tiktok', platform: body.platform ?? 'tiktok', maxWordsPerCue: body.maxWordsPerCue ?? 3 });
-    return sendJson(res, 200, { spec });
-  }
-  if (seg[0] === 'metadata' && method === 'POST') {
-    const body = await readJson(req);
-    const { buildMetadata } = await import('./lib/video/metadata.mjs');
-    return sendJson(res, 200, buildMetadata({ title: body.title, topic: body.topic, platform: body.platform ?? 'tiktok', tags: Array.isArray(body.tags) ? body.tags : [] }));
-  }
-  if (seg[0] === 'brand-kit' && method === 'POST') {
-    const body = await readJson(req);
-    const { buildBrandKit } = await import('./lib/video/brand.mjs');
-    return sendJson(res, 200, buildBrandKit({ logoUrl: body.logoUrl, handle: body.handle, endCardText: body.endCardText, outroDurationMs: body.outroDurationMs, position: body.position }));
-  }
-  if (seg[0] === 'director' && method === 'POST') {
-    const body = await readJson(req);
-    if (typeof body.brief !== 'string' || !body.brief.trim()) return sendError(res, 422, 'brief required');
-    const director = await import('./lib/video/director.mjs');
-    const pkg = director.runDirector({
-      brief: body.brief,
-      durationMs: body.durationMs ?? 15000,
-      platform: body.platform ?? 'tiktok',
-      arc: body.arc,
-      referenceSheet: body.referenceSheet,
-      captions: body.captions,
-      musicMood: body.musicMood,
-      brand: body.brand,
-    });
-    return sendJson(res, 200, pkg);
-  }
-  if (seg[0] === 'effects' && method === 'GET') {
-    const { listEffects } = await import('./lib/video/effects.mjs');
-    return sendJson(res, 200, { effects: listEffects() });
-  }
-  if (seg[0] === 'export-presets' && method === 'GET') {
-    const { listExportPresets } = await import('./lib/video/export.mjs');
-    return sendJson(res, 200, { presets: listExportPresets() });
-  }
-  if (seg[0] === 'audio-mix' && method === 'POST') {
-    const body = await readJson(req);
-    const { buildAudioMix } = await import('./lib/video/audio.mjs');
-    return sendJson(res, 200, buildAudioMix({ tracks: Array.isArray(body.tracks) ? body.tracks : [], ducking: body.ducking ?? null, masterVolume: body.masterVolume ?? 1.0 }));
   }
   if (seg[0] === 'projects') {
     if (seg.length === 1 && method === 'GET') return sendJson(res, 200, { projects: projects.listProjects(ctx.store, user) });
@@ -945,22 +1142,6 @@ async function handleVideo(req, res, url, ctx, user) {
       try { sources.assertLicensedUrl(body.src); } catch (e) { return sendError(res, 422, e.message); }
       const asset = await projects.addAssetToProject(ctx.store, project, body);
       return sendJson(res, 201, asset);
-    }
-    if (seg.length === 3 && seg[2] === 'edit-pack' && method === 'POST') {
-      const body = await readJson(req);
-      const project = projects.getProject(ctx.store, seg[1], user);
-      if (!project) return sendError(res, 404, 'project not found');
-      if (typeof body.attribution !== 'string' || !body.attribution.trim()) return sendError(res, 422, 'attribution required for edit packs');
-      let info;
-      try { info = sources.assertEditPackUrl(body.src); } catch (e) { return sendError(res, 422, e.message); }
-      if (info.attribution === 'required' && body.attribution.trim().length < 4) return sendError(res, 422, 'attribution must be substantive for this source');
-      try {
-        const asset = await projects.addAssetToProject(ctx.store, project, { kind: body.kind ?? 'video', src: body.src, license: `edit-pack (${info.source})`, attribution: body.attribution.trim(), durationMs: body.durationMs });
-        asset.editPackSource = info.source;
-        asset.attributionRequirement = info.attribution;
-        await projects.saveProject(ctx.store, project);
-        return sendJson(res, 201, asset);
-      } catch (e) { return sendError(res, 422, e.message); }
     }
     if (seg.length === 3 && seg[2] === 'clips' && method === 'POST') {
       const body = await readJson(req);
@@ -1023,7 +1204,21 @@ async function handleVideo(req, res, url, ctx, user) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const { server, store, ctx } = createApp();
-  await store.load();
+  try {
+    await store.load();
+  } catch (e) {
+    // A corrupt file is already preserved by Store.load. Refusing to boot
+    // forever is worse than starting with an empty store; a version mismatch,
+    // by contrast, must abort so a newer schema is never overwritten.
+    if (e.code !== 'STORE_CORRUPT') throw e;
+    console.error(`[server] ${e.message}; starting with a fresh store`);
+    await store.save();
+  }
+  // Crash detection (DUR-031): nothing can still be running in a fresh process,
+  // so any run left as `running` is interrupted. Mark it honestly instead of
+  // leaving clients to wait on a stream that will never resume.
+  const interrupted = await recoverInterruptedRuns(store, { staleAfterMs: 0 });
+  if (interrupted.length) console.log(`[server] marked ${interrupted.length} orphaned run(s) interrupted`);
   server.listen(PORT, HOST, () => console.log(`Agent Village v3 listening on http://${HOST}:${PORT}`));
 
   // Graceful shutdown (#4): stop accepting new runs, abort in-flight runs,

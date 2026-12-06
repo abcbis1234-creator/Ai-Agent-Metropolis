@@ -7,13 +7,15 @@ const els = {
   palette: $('palette'), paletteInput: $('palette-input'), paletteList: $('palette-list'),
   townStats: $('town-stats'), godButtons: $('god-buttons'), tick: $('tick'),
   wantForm: $('want-form'), wantInput: $('want-input'), wants: $('wants'),
+  timeline: $('timeline-list'), timelineCount: $('timeline-count'),
+  budget: $('budget'), budgetLabel: $('budget-label'), budgetFill: $('budget-fill'),
 };
 const setStatus = (t) => (els.status.textContent = t ?? '');
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(data.detail ?? data.error ?? `HTTP ${res.status}`);
   return data;
 }
 
@@ -38,7 +40,7 @@ function renderConversations() {
     btn.type = 'button';
     btn.className = 'conv-btn' + (c.id === state.conversationId ? ' active' : '');
     btn.textContent = c.title;
-    btn.addEventListener('click', () => openConversation(c.id));
+    btn.addEventListener('click', () => openConversation(c.id).catch((e) => setStatus(e.message)));
     li.append(btn); els.conversations.append(li);
   }
 }
@@ -65,6 +67,65 @@ function chip({ icon, label, detail }) {
 }
 
 function scrollBottom() { els.transcript.scrollTop = els.transcript.scrollHeight; }
+
+/* ---------- run timeline (OBS-060) ---------- */
+
+function clearTimeline() {
+  if (!els.timeline) return;
+  els.timeline.replaceChildren();
+  if (els.timelineCount) els.timelineCount.textContent = '0';
+}
+
+function addTimeline(kind, label, detail) {
+  if (!els.timeline) return;
+  const li = document.createElement('li');
+  li.className = 'tl-item' + (kind ? ` ${kind}` : '');
+  const dot = document.createElement('span'); dot.className = 'tl-dot';
+  const body = document.createElement('div');
+  const l = document.createElement('span'); l.className = 'tl-label'; l.textContent = label;
+  const t = document.createElement('span'); t.className = 'tl-time'; t.textContent = new Date().toLocaleTimeString([], { hour12: false });
+  body.append(l);
+  if (detail) {
+    const d = document.createElement('span'); d.className = 'tl-detail'; d.textContent = String(detail); body.append(d);
+  }
+  body.append(t);
+  li.append(dot, body);
+  els.timeline.append(li);
+  while (els.timeline.children.length > 200) els.timeline.firstElementChild.remove();
+  if (els.timelineCount) els.timelineCount.textContent = String(els.timeline.children.length);
+  const rail = els.timeline.parentElement;
+  if (rail) rail.scrollTop = rail.scrollHeight;
+}
+
+/* ---------- live budget meter (UX-069) ---------- */
+
+function resetBudget() {
+  if (!els.budget) return;
+  els.budget.hidden = true;
+  els.budget.classList.remove('warn', 'over');
+  if (els.budgetFill) els.budgetFill.style.width = '0%';
+  if (els.budgetLabel) els.budgetLabel.textContent = 'budget';
+}
+
+function updateBudget(snapshot) {
+  if (!els.budget || !snapshot) return;
+  const caps = snapshot.caps ?? {};
+  const used = snapshot.used ?? {};
+  const tokenCap = Number(caps.tokens) || 0;
+  const tokenUsed = Number(used.tokens) || 0;
+  const costCap = Number(caps.cost) || 0;
+  const costUsed = Number(used.cost) || 0;
+  const ratios = [];
+  if (tokenCap > 0) ratios.push(tokenUsed / tokenCap);
+  if (costCap > 0) ratios.push(costUsed / costCap);
+  const worst = ratios.length ? Math.max(...ratios) : 0;
+
+  els.budget.hidden = false;
+  els.budgetLabel.textContent = `${tokenUsed}/${tokenCap} tokens · $${costUsed.toFixed(2)}/$${costCap.toFixed(2)} · ${Math.max(0, tokenCap - tokenUsed)} tokens left`;
+  els.budgetFill.style.width = `${Math.min(100, Math.max(0, worst * 100)).toFixed(1)}%`;
+  els.budget.classList.toggle('warn', worst >= 0.8 && worst < 1);
+  els.budget.classList.toggle('over', worst >= 1);
+}
 
 async function loadAgents() { const { agents } = await api('/api/agents'); state.agents = Object.fromEntries(agents.map((a) => [a.id, a])); renderAgents(); }
 async function loadConversations() { const { conversations } = await api('/api/conversations'); state.conversations = conversations; renderConversations(); }
@@ -142,15 +203,20 @@ async function tick() {
 }
 
 async function newConversation() {
+  if (state.streaming) { setStatus('Wait for the current run to finish.'); return; }
   const c = await api('/api/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: 'planner' }) });
   state.conversations.unshift(c); renderConversations(); await openConversation(c.id);
 }
 
 async function openConversation(id) {
+  // Switching mid-stream would append the active run's events to a different
+  // transcript, so keep the user on the conversation that is streaming.
+  if (state.streaming && id !== state.conversationId) { setStatus('Wait for the current run to finish.'); return; }
   state.conversationId = id;
   const c = await api(`/api/conversations/${id}`);
   els.title.textContent = c.title;
   els.transcript.replaceChildren();
+  clearTimeline(); resetBudget();
   for (const m of c.messages) els.transcript.append(bubble(m));
   renderConversations(); scrollBottom();
 }
@@ -179,6 +245,8 @@ async function* sseStream(response) {
 async function sendMessage(message) {
   if (state.streaming) return;
   state.streaming = true;
+  clearTimeline(); resetBudget();
+  addTimeline('', 'Run started', message.slice(0, 120));
   els.transcript.append(bubble({ role: 'user', content: message })); scrollBottom();
 
   try {
@@ -188,9 +256,23 @@ async function sendMessage(message) {
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error ?? `HTTP ${res.status}`); }
 
     for await (const { event, data } of sseStream(res)) {
-      if (event === 'phase') { els.phase.hidden = false; els.phase.textContent = `phase · ${data.phase}`; els.phase.style.color = state.agents[data.agentId]?.color ?? ''; }
+      if (event === 'phase') {
+        els.phase.hidden = false; els.phase.textContent = `phase · ${data.phase}`; els.phase.style.color = state.agents[data.agentId]?.color ?? '';
+        addTimeline('', `Phase ${data.phase}`, data.agentId ?? '');
+      }
+      else if (event === 'heartbeat') { /* liveness only */ }
       else if (event === 'memory_packet') {
-        if (data.packet.length) els.transcript.append(chip({ icon: '📚', label: `recalled ${data.packet.length} memories`, detail: data.packet.map((p) => p.text).join(' · ') }));
+        if (data.packet.length) {
+          const staleCount = data.packet.filter((p) => p.stale).length;
+          const label = `recalled ${data.packet.length} memories${staleCount ? ` (${staleCount} stale)` : ''}`;
+          const detail = data.packet.map((p) => `${p.stale ? '⚠ ' : ''}${p.text}`).join(' · ');
+          els.transcript.append(chip({ icon: '📚', label, detail }));
+          addTimeline(staleCount ? 'warn' : '', `Recalled ${data.packet.length} memories${staleCount ? `, ${staleCount} stale premise` : ''}`, data.packet.map((p) => `${p.stale ? '⚠ ' : ''}${p.text}`).join(' · ').slice(0, 140));
+        }
+        scrollBottom();
+      }
+      else if (event === 'skills_selected') {
+        els.transcript.append(chip({ icon: '🧩', label: `skills: ${data.skills.length}`, detail: data.skills.map((s) => s.name).join(' · ') }));
         scrollBottom();
       }
       else if (event === 'skills_selected') {
@@ -199,22 +281,37 @@ async function sendMessage(message) {
       }
       else if (event === 'scout_report') {
         els.transcript.append(chip({ icon: '🔍', label: 'scout', detail: `intent: ${data.intent}, domain: ${data.domain}${data.ambiguities?.length ? `, ambiguities: ${data.ambiguities.join(', ')}` : ''}` }));
+        addTimeline('', 'Scout report', `${data.intent} · ${data.domain}`);
         scrollBottom();
       }
       else if (event === 'planner_raw') {
         els.transcript.append(chip({ icon: '🧭', label: `plan: ${data.steps.length} step${data.steps.length === 1 ? '' : 's'}`, detail: data.steps.map((s) => `${s.tool}(${JSON.stringify(s.args ?? {})})`).join(' · ') || 'no tools' }));
+        addTimeline('', `Plan · ${data.steps.length} step${data.steps.length === 1 ? '' : 's'}`, data.steps.map((s) => s.tool).join(' · ') || 'no tools');
         scrollBottom();
+      }
+      else if (event === 'checkpoint') {
+        addTimeline('ok', `Checkpoint · ${data.phase}`, 'saved');
       }
       else if (event === 'security_decision') {
         const v = data.decision.verdict;
         const icon = v === 'deny' ? '⛔' : v === 'require_approval' ? '🔐' : '✅';
         els.transcript.append(chip({ icon, label: `security ${v}`, detail: `${data.decision.tool}: ${(data.decision.reasons ?? []).join('; ') || 'ok'}` }));
+        addTimeline(v === 'deny' ? 'error' : v === 'require_approval' ? 'warn' : 'ok', `Security ${v}`, `${data.decision.tool}: ${(data.decision.reasons ?? []).join('; ') || 'ok'}`);
         scrollBottom();
       }
-      else if (event === 'tool_result') { els.transcript.append(chip({ icon: '⚙', label: data.tool, detail: String(data.result).slice(0, 200) })); scrollBottom(); }
-      else if (event === 'tool_error') { els.transcript.append(chip({ icon: '✗', label: `${data.tool} failed`, detail: data.error })); scrollBottom(); }
+      else if (event === 'tool_result') {
+        els.transcript.append(chip({ icon: '⚙', label: data.tool, detail: String(data.result).slice(0, 200) }));
+        addTimeline('ok', `Tool ${data.tool}`, String(data.result).slice(0, 120));
+        scrollBottom();
+      }
+      else if (event === 'tool_error') {
+        els.transcript.append(chip({ icon: '✗', label: `${data.tool} failed`, detail: data.error }));
+        addTimeline('error', `Tool ${data.tool} failed`, `${data.error}${data.failure ? ` (${data.failure.code})` : ''}`);
+        scrollBottom();
+      }
       else if (event === 'verification') {
         if (data.findings?.length) els.transcript.append(chip({ icon: '🛡️', label: `verifier: ${data.severity}`, detail: data.findings.map((f) => f.kind).join(', ') }));
+        addTimeline(data.findings?.length ? 'warn' : 'ok', `Verification · ${data.severity}`, (data.findings ?? []).map((f) => f.kind).join(', '));
         scrollBottom();
       }
       else if (event === 'message_start') {
@@ -230,28 +327,58 @@ async function sendMessage(message) {
       else if (event === 'message_end') { state.streamEl?.classList.remove('streaming'); state.streamEl = null; }
       else if (event === 'critique') {
         const v = data.verdict;
-        els.transcript.append(chip({ icon: v.overall === 'reject' ? '⚖️' : '✓', label: `critic: ${v.overall} (${v.calibrated})`, detail: v.findings.map((f) => f.finding ?? (f.gaps?.join(', ')) ?? f.counterCase).filter(Boolean).join(' · ') || 'no findings' }));
+        els.transcript.append(chip({ icon: v.overall === 'reject' ? '⚖️' : '✓', label: `critic: ${v.overall} (${v.calibrated})`, detail: (v.findings ?? []).map((f) => f.finding ?? (f.gaps?.join(', ')) ?? f.counterCase).filter(Boolean).join(' · ') || 'no findings' }));
+        addTimeline(v.overall === 'reject' ? 'warn' : 'ok', `Critic ${v.overall}`, `${v.calibrated} confidence`);
         scrollBottom();
       }
       else if (event === 'revision_requested') {
         els.transcript.append(chip({ icon: '🔁', label: 'critic requested a revision', detail: (data.findings ?? []).map((f) => f.finding ?? f.gaps?.join(', ') ?? f.counterCase).filter(Boolean).join(' · ') || data.summary || '' }));
+        addTimeline('warn', 'Revision requested', data.summary ?? '');
         scrollBottom();
       }
       else if (event === 'archive_written') {
         els.transcript.append(chip({ icon: '🗂️', label: 'memory saved', detail: `id ${String(data.memoryId ?? '').slice(0, 8)}` }));
+        addTimeline('ok', 'Memory archived', (data.lessons ?? []).join(' · '));
         scrollBottom();
       }
       else if (event === 'tool_denied') {
         els.transcript.append(chip({ icon: '⛔', label: `${data.tool} denied`, detail: (data.reasons ?? []).join('; ') }));
+        addTimeline('error', `Tool ${data.tool} denied`, (data.reasons ?? []).join('; '));
         scrollBottom();
       }
-      else if (event === 'budget') { els.transcript.append(chip({ icon: '💾', label: 'budget', detail: `tokens: ${data.snapshot.used.tokens}, tools: ${data.snapshot.used.toolCalls}, ${data.snapshot.elapsedMs}ms` })); }
-      else if (event === 'error') { els.transcript.append(bubble({ role: 'agent', agentId: 'system', content: `Error (${data.where ?? 'run'}): ${data.message}` })); }
+      else if (event === 'phase_resumed') {
+        addTimeline('ok', `Resumed ${data.phase}`, 'from checkpoint');
+      }
+      else if (event === 'suspended') {
+        addTimeline('warn', `Suspended at ${data.phase}`, 'resume to continue');
+        setStatus('Run suspended. Resume to continue.');
+      }
+      else if (event === 'cancelled') {
+        addTimeline('warn', 'Run cancelled', 'the client or an operator stopped it');
+      }
+      else if (event === 'interrupted') {
+        addTimeline('error', 'Run interrupted', 'the server restarted before it finished');
+      }
+      else if (event === 'phase_gate_failed') {
+        addTimeline('error', `Gate failed · ${data.phase}`, (data.reasons ?? []).join('; '));
+      }
+      else if (event === 'budget') {
+        updateBudget(data.snapshot);
+        els.transcript.append(chip({ icon: '💾', label: 'budget', detail: `tokens: ${data.snapshot.used.tokens}, tools: ${data.snapshot.used.toolCalls}, ${data.snapshot.elapsedMs}ms` }));
+      }
+      else if (event === 'done') {
+        addTimeline('ok', 'Run complete', '');
+      }
+      else if (event === 'error') {
+        els.transcript.append(bubble({ role: 'agent', agentId: 'system', content: `Error (${data.where ?? 'run'}): ${data.message}${data.failure ? ` [${data.failure.code}]` : ''}` }));
+        addTimeline('error', `Error · ${data.where ?? 'run'}`, `${data.message}${data.failure ? ` (${data.failure.code})` : ''}`);
+      }
     }
   } catch (err) {
     els.transcript.append(bubble({ role: 'agent', agentId: 'system', content: `Error: ${err.message}` }));
   } finally {
-    state.streaming = false; els.phase.hidden = true; scrollBottom();
+    state.streaming = false; state.streamEl = null; state.buffer = '';
+    els.phase.hidden = true; scrollBottom();
     loadConversations().catch(() => {});
   }
 }
@@ -264,7 +391,7 @@ function renderPaletteList(q) {
   for (const c of state.conversations.filter((c) => c.title.toLowerCase().includes(query))) {
     const li = document.createElement('li');
     const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = c.title;
-    btn.addEventListener('click', () => { closePalette(); openConversation(c.id); });
+    btn.addEventListener('click', () => { closePalette(); openConversation(c.id).catch((e) => setStatus(e.message)); });
     li.append(btn); els.paletteList.append(li);
   }
 }

@@ -23,7 +23,7 @@ import { buildAudioMix, audioMixFilter } from '../lib/video/audio.mjs';
 import { resolveExport, listExportPresets } from '../lib/video/export.mjs';
 import { listCameraMoves, cameraMove, movesByFeeling } from '../lib/video/camera.mjs';
 import { createProject, getProject, addAssetToProject, addClipToProject, listProjects, projectSummary } from '../lib/video/projects.mjs';
-import { Store } from '../lib/store.mjs';
+import { Store, SCHEMA_VERSION } from '../lib/store.mjs';
 
 test('quality presets are all >= 1080p and floor is enforced', () => {
   for (const p of listQualityPresets()) {
@@ -134,7 +134,7 @@ test('projects persist through the store and are user-scoped', async () => {
   assert.equal(list.length, 1);
   assert.equal(list[0].durationMs, 1500);
   assert.equal(projectSummary(project).assets, 1);
-  assert.equal(store.version, 2);
+  assert.equal(store.version, SCHEMA_VERSION);
 });
 
 test('sourcing policy exposes both paths', () => {
