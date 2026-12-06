@@ -49,7 +49,16 @@ test('contract: aborted signal rejects with AbortError', async () => {
 });
 
 test('contract: empty provider list falls back to default', async () => {
-  // providers: [] is falsy-ish; the helper defaults to the primary provider.
-  const chunks = await collect(chatStreamWithFallback({ providers: [], system: 's', messages: [{ role: 'user', content: 'hi' }] }));
-  assert.ok(chunks.length >= 1 || chunks.length === 0); // must not throw
+  // Keep this contract independent of credentials inherited from the host.
+  const previousOffline = process.env.VILLAGE_OFFLINE;
+  process.env.VILLAGE_OFFLINE = '1';
+  try {
+    // providers: [] is falsy-ish; the helper defaults to the primary provider.
+    const chunks = await collect(chatStreamWithFallback({ providers: [], system: 's', messages: [{ role: 'user', content: 'hi' }] }));
+    assert.ok(chunks.length >= 1);
+    assert.equal(chunks[chunks.length - 1].done, true);
+  } finally {
+    if (previousOffline === undefined) delete process.env.VILLAGE_OFFLINE;
+    else process.env.VILLAGE_OFFLINE = previousOffline;
+  }
 });
