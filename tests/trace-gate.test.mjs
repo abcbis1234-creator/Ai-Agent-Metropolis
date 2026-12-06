@@ -25,6 +25,17 @@ function gate(verifier = { verify: () => ({ passed: true, checks: ['execution'] 
 
 const teacher = { provider: 'ollama', model: 'qwen3-4b' };
 
+test('valid approval exports an intact live record', async () => {
+  const result = await gate().gate({
+    runId: 'run-ok', events: events(), teacher, license: receipt(),
+    askTeacher: async () => 'The agent computed 2+2.',
+  });
+  assert.equal(result.allowed, true);
+  assert.ok(result.record.integrity);
+  assert.equal(result.record.executionRecord[0].cached, false);
+  assert.equal(result.record.teacherProse, 'The agent computed 2+2.');
+});
+
 test('teacher prose cannot inject or alter the execution record', async () => {
   const result = await gate().gate({
     runId: 'run-1', events: events(), teacher, license: receipt(),
