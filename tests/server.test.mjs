@@ -137,6 +137,32 @@ test('chat streams full pipeline', async () => {
   } finally { server.close(); }
 });
 
+test('SSE stream handles slow consumer backpressure without hanging', async () => {
+  const { server, base } = await start();
+  try {
+    const c = await (await fetch(`${base}/api/conversations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    const res = await fetch(`${base}/api/conversations/${c.id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'what is 2+2?', provider: 'mock' }) });
+    assert.equal(res.status, 200);
+    assert.ok(res.body);
+
+    // Read the body very slowly to simulate a slow consumer, exercising
+    // SSE backpressure (res.write() false return + drain wait + write budget).
+    const reader = res.body.getReader();
+    let chunks = 0;
+    let doneText = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks++;
+      doneText += new TextDecoder().decode(value, { stream: true });
+      // Deliberately slow read to fill the server-side write buffer.
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(chunks > 0, 'expected at least one chunk from the stream');
+    assert.match(doneText, /event: done/, 'slow consumer stream should still reach done');
+  } finally { server.close(); }
+});
+
 test('resume continues a completed run from checkpoints', async () => {
   const { server, base, store } = await start();
   try {

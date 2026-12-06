@@ -905,16 +905,43 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   let suspended = false;
   let lastPhase = 'queued';
 
+  // SSE backpressure (#SSE-001): per-client byte budget (~256 KiB). A slow
+  // consumer that never drains would otherwise grow the Node write buffer
+  // without bound. Drop-oldest past the budget; clients resume via
+  // Last-Event-ID replay on reconnect.
+  const WRITE_BUDGET = 256 * 1024;
+  const DRAIN_TIMEOUT_MS = 5000;
+
   // SSE event IDs (#3): every persisted event carries the store's monotonic
   // `seq` as its `id:`. A reconnect with Last-Event-ID therefore resumes
   // exactly where the client stopped; SSE-only liveness heartbeats carry no
   // id and never advance the replay cursor. Client disconnect aborts the
   // orchestrator so a dead browser does not keep burning provider budget.
-  const emit = (event, data, id) => {
+  const emit = async (event, data, id) => {
     if (closed) return;
     const idLine = id == null ? '' : `id: ${id}\n`;
-    try { res.write(`${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
-    catch { closed = true; try { ac.abort(); } catch { /* already closed */ } }
+    const frame = `${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+    // Drop-oldest: if the client's write buffer is already over budget, skip
+    // this frame. The client can resume via Last-Event-ID replay on reconnect.
+    if (res.writableLength > WRITE_BUDGET) return;
+
+    try {
+      const ok = res.write(frame);
+      if (!ok) {
+        // Slow consumer: wait for the buffer to drain, with a laggard timeout.
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('sse drain timeout')), DRAIN_TIMEOUT_MS);
+          const onDrain = () => { clearTimeout(timer); resolve(); };
+          const onError = () => { clearTimeout(timer); reject(new Error('sse stream error')); };
+          res.once('drain', onDrain);
+          res.once('error', onError);
+        });
+      }
+    } catch {
+      closed = true;
+      try { ac.abort(); } catch { /* already closed */ }
+    }
   };
   res.on('close', () => {
     if (closed || res.writableEnded) return;
@@ -932,15 +959,15 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   if (replaying) {
     for (const e of ctx.store.listEvents(runId)) {
       if (e.seq <= lastEventId) continue;
-      emit(e.type, e, e.seq);
+      await emit(e.type, e, e.seq);
       if (closed) break;
     }
-    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, resumedFrom: lastEventId });
+    await emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, resumedFrom: lastEventId });
   } else {
     const runEvent = ctx.store.appendEvent(runId, { type: 'run_id', runId, schemaVersion: SSE_SCHEMA_VERSION });
     // Keep the live payload backward compatible (`runId` first); replay sends
     // the persisted record, which also carries `type` and `seq`.
-    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, seq: runEvent.seq }, runEvent.seq);
+    await emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, seq: runEvent.seq }, runEvent.seq);
   }
   ctx.writers.set(runId, emit);
 
@@ -957,7 +984,7 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   try {
     for await (const evt of orchestrate({ message, provider, user, store: ctx.store, conversationId, runId, signal: ac.signal, resume })) {
       if (evt.phase) lastPhase = evt.phase;
-      emit(evt.type, evt, evt.seq);
+      await emit(evt.type, evt, evt.seq);
       if (evt.type === 'suspended') suspended = true;
       if (evt.type === 'security_decision' && (evt.decision.verdict === 'deny')) ctx.metrics.inc('securityDenials');
       if (evt.type === 'critique' && evt.verdict.overall === 'reject') ctx.metrics.inc('criticRejects');
@@ -969,14 +996,14 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
       const status = ctx.draining ? 'interrupted' : 'cancelled';
       const failure = classifyFailure({ type: status, message: err.message });
       const record = ctx.store.appendEvent(runId, { type: status, runId, status, failure });
-      emit(status, record, record.seq);
+      await emit(status, record, record.seq);
       await ctx.store.finishRun(runId, { status });
     }
     else {
       console.error('[chat]', err);
       const failure = classifyFailure(err);
       const record = ctx.store.appendEvent(runId, { type: 'error', runId, message: err.message, failure });
-      emit('error', record, record.seq);
+      await emit('error', record, record.seq);
       await ctx.store.finishRun(runId, { status: 'error', error: err.message });
     }
   } finally {
