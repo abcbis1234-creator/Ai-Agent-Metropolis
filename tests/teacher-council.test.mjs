@@ -1,15 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { curateTeacherLesson, sha256, validateTeacher } from '../lib/evaluation/teacher-council.mjs';
+import { createLicenseReceipt } from '../lib/training/license-ledger.mjs';
+
+const localReceipt = createLicenseReceipt({
+  provider: 'ollama', model: 'approved-local-model', licenseId: 'apache-2.0',
+  sourceUrl: 'https://example.test/model-license', termsDate: '2026-12-06',
+  trainingAllowed: 'true', conclusion: 'Approved for this synthetic training use.',
+  reviewedAt: '2026-12-06', reviewedBy: 'test-reviewer', namingObligations: [],
+});
+const apiReceipt = createLicenseReceipt({
+  provider: 'approved-api', model: 'approved-api-model', licenseId: 'approved-api-terms',
+  sourceUrl: 'https://example.test/provider-terms', termsDate: '2026-12-06',
+  trainingAllowed: 'true', conclusion: 'Approved for this synthetic training use.',
+  reviewedAt: '2026-12-06', reviewedBy: 'test-reviewer', namingObligations: [],
+});
 
 const teachers = [
   {
     id: 'local-teacher', provider: 'ollama', model: 'approved-local-model', accessMode: 'local',
-    rights: 'approved', dataPolicy: 'synthetic-only', licenseUrl: 'https://example.test/model-license', reviewedAt: '2026-12-06',
+    rights: 'approved', dataPolicy: 'synthetic-only', licenseUrl: 'https://example.test/model-license', licenseReceipt: localReceipt, reviewedAt: '2026-12-06',
   },
   {
     id: 'api-teacher', provider: 'approved-api', model: 'approved-api-model', accessMode: 'api',
-    rights: 'approved', dataPolicy: 'public-only', termsUrl: 'https://example.test/provider-terms', reviewedAt: '2026-12-06',
+    rights: 'approved', dataPolicy: 'public-only', termsUrl: 'https://example.test/provider-terms', licenseReceipt: apiReceipt, reviewedAt: '2026-12-06',
   },
 ];
 
@@ -44,6 +58,8 @@ test('curates a deterministic training lesson with teacher and verification prov
 test('requires explicit rights evidence and approved teacher terms', () => {
   assert.throws(() => valid({ teachers: teachers.map((teacher) => teacher.id === 'api-teacher' ? { ...teacher, rights: 'not-established' } : teacher) }), /approved training rights/);
   assert.throws(() => validateTeacher({ ...teachers[0], rights: 'approved', licenseUrl: undefined, termsUrl: undefined }), /licenseUrl or termsUrl/);
+  assert.throws(() => validateTeacher({ ...teachers[0], licenseReceipt: { ...localReceipt, trainingAllowed: 'needs-review' } }), /hash is invalid/);
+  assert.throws(() => validateTeacher({ ...teachers[0], licenseReceipt: createLicenseReceipt({ ...localReceipt, trainingAllowed: 'needs-review', receiptHash: undefined }) }), /does not approve training use/);
 });
 
 test('rejects private data without policy opt-in and per-teacher approval', () => {
