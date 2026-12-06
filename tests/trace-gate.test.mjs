@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TraceGate } from '../lib/training/trace-gate.mjs';
 import { createLicenseReceipt } from '../lib/training/license-ledger.mjs';
 
-function receipt(trainingAllowed = 'true') {
+function receipt(trainingAllowed = 'approved') {
   return createLicenseReceipt({
     provider: 'ollama', model: 'qwen3-4b', licenseId: 'apache-2.0',
     sourceUrl: 'https://example.test/license', termsDate: '2026-12-06',
@@ -55,6 +55,16 @@ test('legacy execution events without args are rejected', async () => {
   });
   assert.equal(result.allowed, false);
   assert.match(result.reason, /missing validated tool arguments/);
+});
+
+test('cached execution is labeled as replayed provenance', async () => {
+  const result = await gate().gate({
+    runId: 'run-cached',
+    events: [{ type: 'start', task: 'Compute a result.' }, { type: 'tool_result', tool: 'calculator', args: { expression: '2+2' }, cached: true, result: '4' }],
+    teacher, license: receipt(), askTeacher: async () => 'The cached calculator result was reviewed.',
+  });
+  assert.equal(result.allowed, true);
+  assert.equal(result.record.executionRecord[0].cached, true);
 });
 
 test('verification failure blocks export', async () => {

@@ -6,13 +6,13 @@ import { createLicenseReceipt } from '../lib/training/license-ledger.mjs';
 const localReceipt = createLicenseReceipt({
   provider: 'ollama', model: 'approved-local-model', licenseId: 'apache-2.0',
   sourceUrl: 'https://example.test/model-license', termsDate: '2026-12-06',
-  trainingAllowed: 'true', conclusion: 'Approved for this synthetic training use.',
+  trainingAllowed: 'approved', conclusion: 'Approved for this synthetic training use.',
   reviewedAt: '2026-12-06', reviewedBy: 'test-reviewer', namingObligations: [],
 });
 const apiReceipt = createLicenseReceipt({
   provider: 'approved-api', model: 'approved-api-model', licenseId: 'approved-api-terms',
   sourceUrl: 'https://example.test/provider-terms', termsDate: '2026-12-06',
-  trainingAllowed: 'true', conclusion: 'Approved for this synthetic training use.',
+  trainingAllowed: 'approved', conclusion: 'Approved for this synthetic training use.',
   reviewedAt: '2026-12-06', reviewedBy: 'test-reviewer', namingObligations: [],
 });
 

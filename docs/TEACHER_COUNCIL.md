@@ -18,7 +18,7 @@ The function returns a bounded evidence record and a `trainingExample` projectio
 
 ## Example shape
 
-In this example, `localReceipt` and `apiReceipt` are created with `createLicenseReceipt(...)` from `lib/training/license-ledger.mjs`; each receipt must match its teacher's provider and model and have `trainingAllowed: "true"`.
+In this example, `localReceipt` and `apiReceipt` are created with `createLicenseReceipt(...)` from `lib/training/license-ledger.mjs`; each receipt must match its teacher's provider and model and have `trainingAllowed: "approved"`. The other decisions are `"blocked"` and `"needs-review"`.
 
 ```js
 const lesson = curateTeacherLesson({
