@@ -54,12 +54,12 @@ for the ecosystem survey and roadmap.
 
 Start with `VILLAGE_VIDEO=1`. The core server stays zero-dependency; the video extension is plain Node + `ffmpeg`/`ffprobe` when available.
 
-- **Quality floor** — every preset is 1080p or higher: `1080p60` (default), `1080p120`, `1440p60`, `4k60`, `4k120`. Lower resolutions are rejected.
+- **Quality floor** — at least 1080px on the short edge and 1920px on the long edge, landscape or portrait. Landscape: `1080p60` (default), `1080p120`, `1440p60`, `4k60`, `4k120`. Portrait: `vertical1080p60` (1080×1920), `vertical1440p60` (1440×2560), `vertical4k60` (2160×3840). Lower resolutions are rejected.
 - **Agentic pipeline** — brief → director plan (hook, scenes, 5-aspect framing, limited transitions) → timeline → render → verify. `lib/video/pipeline.mjs`, `lib/video/render.mjs`, `lib/video/verify.mjs`.
 - **Clip sourcing** — licensed/public-domain hosts (Pexels, Pixabay, Wikimedia, Archive.org, NASA, Unsplash) are the safe default. Watermark stripping from TikTok/Pinterest is **off by default** and requires `VILLAGE_VIDEO_WATERMARK_STRIP=1` plus explicit consent; you are responsible for copyright and platform terms.
 - **Tools** — `video_timeline_create`, `video_timeline_add_asset`, `video_timeline_add_clip`, `video_plan_create`, `video_render_start`, `video_render_verify`, `video_watermark_strip`, `video_capabilities`.
 
-When `ffmpeg` is missing, render returns `{ render: "unsupported", timeline }` so a client or another machine can render it. Director resolves an explicit `FFMPEG_PATH` / `FFPROBE_PATH` first, then `bin/ffmpeg` / `bin/ffprobe`, then `PATH`.
+When `ffmpeg` is missing, the default renderer returns `{ render: "unsupported", timeline }`. An optional local HyperFrames adapter can be selected with `engine: "hyperframes"`; it requires Node.js 22+, an operator-installed `hyperframes` CLI, FFmpeg and FFprobe. It runs locally, never invokes `npx` or cloud rendering, and verifies the MP4 before reporting success. See [HyperFrames renderer setup](docs/HYPERFRAMES_RENDERER.md). Director resolves an explicit `FFMPEG_PATH` / `FFPROBE_PATH` first, then `bin/ffmpeg` / `bin/ffprobe`, then `PATH`.
 
 ### Agent protocols
 
