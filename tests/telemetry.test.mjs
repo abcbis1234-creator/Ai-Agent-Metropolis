@@ -28,6 +28,18 @@ test('telemetry defines nine spans and fourteen faults', () => {
   for (const f of FAULT_TYPES) assert.ok(FAULT_SPAN_MAP[f].length >= 1);
 });
 
+test('telemetry cacheHit marks the most recent span of a kind', () => {
+  const t = new Telemetry('run-1');
+  t.span('reasoning', { phase: 'scout' });
+  t.span('planning', { depth: 1 });
+  t.span('reasoning', { phase: 'planner' });
+  t.cacheHit('reasoning');
+  const reasoning = t.spans.filter((s) => s.kind === 'reasoning');
+  assert.equal(reasoning[0].cacheHit, undefined);
+  assert.equal(reasoning[1].cacheHit, true);
+  assert.equal(t.spans.find((s) => s.kind === 'planning').cacheHit, undefined);
+});
+
 test('leastPrivilegePrecision penalizes over-scoped args', () => {
   const calls = [
     { args: { expression: '2+2' }, requiredArgs: ['expression'], optionalArgs: [], inIntent: true },

@@ -53,3 +53,20 @@ test('contract: empty provider list falls back to default', async () => {
   const chunks = await collect(chatStreamWithFallback({ providers: [], system: 's', messages: [{ role: 'user', content: 'hi' }] }));
   assert.ok(chunks.length >= 1 || chunks.length === 0); // must not throw
 });
+
+test('contract: mock provider accepts cacheControl without error', async () => {
+  const chunks = await collect(chatStream({
+    provider: 'mock', system: 's', messages: [{ role: 'user', content: 'hi' }], cacheControl: true,
+  }));
+  assert.ok(chunks.length >= 1);
+  assert.equal(chunks[chunks.length - 1].done, true);
+});
+
+test('contract: mock final chunk carries cachedTokens (0 when unset)', async () => {
+  const chunks = await collect(chatStream({
+    provider: 'mock', system: 's', messages: [{ role: 'user', content: 'hi' }],
+  }));
+  const last = chunks[chunks.length - 1];
+  assert.equal(last.done, true);
+  assert.equal(last.cachedTokens, 0);
+});
