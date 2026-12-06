@@ -34,6 +34,7 @@ import { buildOrg } from './lib/dept/org.mjs';
 import { King } from './lib/dept/king.mjs';
 import { Metropolis } from './lib/dept/orchestrator.mjs';
 import { makePipelineAdapter } from './lib/dept/adapter.mjs';
+import { initializeRuntime, namespaceMiddleware, RuntimeConfig } from './lib/runtime/index.mjs';
 
 export const ORG_CONFIG = [
   { id: 'math', toolSet: ['calculator'], heads: [{ id: 'arith-head', toolSet: ['calculator'], workerTypes: ['arithmetic', 'multi-step-math'], maxConcurrentWorkers: 10 }] },
@@ -44,6 +45,8 @@ export const ORG_CONFIG = [
 ];
 
 const VIDEO_ENABLED = process.env.VILLAGE_VIDEO === '1' || process.env.VILLAGE_VIDEO === 'true';
+
+const RUNTIME_ENABLED = process.env.VILLAGE_RUNTIME === '1' || process.env.VILLAGE_RUNTIME === 'true';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = resolve(join(HERE, 'public'));
@@ -266,7 +269,7 @@ async function serveTeaser(req, res, name, head) {
   return true;
 }
 
-export function createApp({ store, metrics } = {}) {
+export async function createApp({ store, metrics } = {}) {
   const _store = store ?? new Store(DATA_FILE);
   const _metrics = metrics ?? createMetrics();
   const _memory = new VectorMemory(_store);
@@ -308,6 +311,26 @@ export function createApp({ store, metrics } = {}) {
     return _store.flush?.() ?? Promise.resolve();
   };
 
+  // Initialize distributed runtime if enabled
+  let _runtime = null;
+  if (RUNTIME_ENABLED) {
+    _runtime = await initializeRuntime(RuntimeConfig.production({
+      health: { port: Number(process.env.VILLAGE_HEALTH_PORT ?? 8080) },
+      namespace: { defaultQuota: { budgetUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 500), maxWorkers: 20, maxRunsPerMinute: 500 } },
+    }));
+    // Expose runtime components on context for route handlers
+    ctx.runtime = _runtime;
+    ctx.namespaceManager = _runtime.namespaceManager;
+    ctx.clusterManager = _runtime.clusterManager;
+    ctx.healthEndpoint = _runtime.healthEndpoint;
+    // Override beginDrain to include runtime shutdown
+    const originalBeginDrain = ctx.beginDrain;
+    ctx.beginDrain = async () => {
+      await originalBeginDrain();
+      if (_runtime) await _runtime.shutdown();
+    };
+  }
+
   const server = createServer(async (req, res) => {
     const head = req.method === 'HEAD';
     const t0 = Date.now();
@@ -347,7 +370,7 @@ export function createApp({ store, metrics } = {}) {
     }
   });
 
-  return { server, store: _store, metrics: _metrics, ctx };
+  return { server, store: _store, metrics: _metrics, ctx, runtime: _runtime };
 }
 
 async function route(req, res, url, ctx) {
@@ -373,25 +396,68 @@ async function route(req, res, url, ctx) {
 
   if (parts[0] !== 'api') return false;
 
+  // Namespace middleware for multi-tenancy (when runtime is enabled)
+  if (ctx.namespaceManager) {
+    const namespaceId = req.headers['x-namespace-id'] ?? req.headers['x-namespace'] ?? 'default';
+    const ns = ctx.namespaceManager.getNamespace(namespaceId);
+    if (!ns) return sendError(res, 404, `Namespace ${namespaceId} not found`);
+    req.namespace = namespaceId;
+    req.namespaceManager = ctx.namespaceManager;
+    req.namespacedStore = ns.shardedStore;
+  }
+
+  // Health endpoints - use runtime health endpoint if available
+  if (ctx.healthEndpoint && (parts[1] === 'health' || parts[1] === 'healthz' || parts[1] === 'readyz' || parts[1] === 'livez' || parts[1] === 'metrics')) {
+    // Delegate to runtime health endpoint (mounted on separate port)
+    // For backward compatibility, we still serve basic health here
+  }
+
   if (parts.length === 2 && parts[1] === 'health' && method === 'GET') { sendJson(res, 200, { ok: true }); return true; }
   // Liveness (#9): process is up. Always 200 if the event loop is responding.
-  if (parts.length === 2 && parts[1] === 'healthz' && method === 'GET') { sendJson(res, 200, { status: 'ok' }); return true; }
-  // Readiness (#9): store loaded + write path OK + providers probed.
-  if (parts.length === 2 && parts[1] === 'readyz' && method === 'GET') {
-    const checks = { store: 'ok', write: 'ok', providers: 'ok' };
-    let ok = true;
-    try { await ctx.store.flush?.(); } catch { checks.write = 'fail'; ok = false; }
-    if (process.env.VILLAGE_OFFLINE === '1' || process.env.VILLAGE_OFFLINE === 'true') {
-      checks.providers = 'offline (mock)';
+  if (parts.length === 2 && parts[1] === 'healthz' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getLiveness());
     } else {
-      try { const p = await probeAllProviders(); if (p && typeof p === 'object') checks.providers = 'ok'; }
-      catch { checks.providers = 'degraded'; }
+      sendJson(res, 200, { status: 'ok' });
     }
-    if (ctx.draining) { checks.draining = true; ok = false; }
-    sendJson(res, ok ? 200 : 503, { status: ok ? 'ready' : 'not_ready', checks });
     return true;
   }
-  if (parts.length === 2 && parts[1] === 'metrics' && method === 'GET') { sendJson(res, 200, ctx.metrics.snapshot()); return true; }
+  // Readiness (#9): store loaded + write path OK + providers probed.
+  if (parts.length === 2 && parts[1] === 'readyz' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getReadiness());
+    } else {
+      const checks = { store: 'ok', write: 'ok', providers: 'ok' };
+      let ok = true;
+      try { await ctx.store.flush?.(); } catch { checks.write = 'fail'; ok = false; }
+      if (process.env.VILLAGE_OFFLINE === '1' || process.env.VILLAGE_OFFLINE === 'true') {
+        checks.providers = 'offline (mock)';
+      } else {
+        try { const p = await probeAllProviders(); if (p && typeof p === 'object') checks.providers = 'ok'; }
+        catch { checks.providers = 'degraded'; }
+      }
+      if (ctx.draining) { checks.draining = true; ok = false; }
+      sendJson(res, ok ? 200 : 503, { status: ok ? 'ready' : 'not_ready', checks });
+    }
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'livez' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getLiveness());
+    } else {
+      sendJson(res, 200, { status: 'alive' });
+    }
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'metrics' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+      send(res, 200, ctx.healthEndpoint.getMetrics(), { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+    } else {
+      sendJson(res, 200, ctx.metrics.snapshot());
+    }
+    return true;
+  }
   if (parts.length === 2 && parts[1] === 'providers' && method === 'GET') { sendJson(res, 200, { providers: listProviders(), default: defaultProvider() }); return true; }
   if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'health' && method === 'GET') { sendJson(res, 200, { ...(await probeAllProviders({ force: true })), breakers: providerHealth() }); return true; }
   if (parts.length === 2 && parts[1] === 'agents' && method === 'GET') { sendJson(res, 200, { agents: publicAgents() }); return true; }
@@ -461,6 +527,59 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (parts.length === 2 && parts[1] === 'route' && method === 'GET') { sendJson(res, 200, { models: listAvailableModels() }); return true; }
+
+  // Runtime management endpoints (when distributed runtime is enabled)
+  if (ctx.runtime) {
+    if (parts.length === 2 && parts[1] === 'runtime' && method === 'GET') {
+      sendJson(res, 200, ctx.runtime.getStatus()); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'status' && method === 'GET') {
+      sendJson(res, 200, ctx.runtime.getStatus()); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && method === 'GET') {
+      sendJson(res, 200, ctx.clusterManager?.getStatus() ?? {}); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && parts[3] === 'scale' && method === 'POST') {
+      const body = await readJson(req);
+      const target = Number(body?.target ?? 0);
+      if (target > 0) {
+        const status = await ctx.clusterManager?.scale(target);
+        sendJson(res, 200, status);
+      } else {
+        sendError(res, 422, 'target required');
+      }
+      return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+      sendJson(res, 200, { namespaces: ctx.namespaceManager.listNamespaces() }); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'POST') {
+      const body = await readJson(req);
+      if (!body?.id) return sendError(res, 422, 'namespace id required');
+      const ns = await ctx.namespaceManager.createNamespace(body.id, body.config ?? {});
+      sendJson(res, 201, ns); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+      const ns = ctx.namespaceManager.getNamespace(parts[3]);
+      if (!ns) return sendError(res, 404, 'namespace not found');
+      sendJson(res, 200, ns); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'DELETE') {
+      const result = await ctx.namespaceManager.deleteNamespace(parts[3]);
+      sendJson(res, 200, result); return true;
+    }
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'suspend' && method === 'POST') {
+      ctx.namespaceManager.suspendNamespace(parts[3]);
+      sendJson(res, 200, { suspended: true, namespace: parts[3] }); return true;
+    }
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'resume' && method === 'POST') {
+      ctx.namespaceManager.resumeNamespace(parts[3]);
+      sendJson(res, 200, { resumed: true, namespace: parts[3] }); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'health' && method === 'GET') {
+      sendJson(res, 200, ctx.healthEndpoint.getHealth()); return true;
+    }
+  }
   if (parts.length === 2 && parts[1] === 'tools' && method === 'GET') { sendJson(res, 200, { tools: listTools(), video: VIDEO_ENABLED }); return true; }
   if (parts.length === 2 && parts[1] === 'skills' && method === 'GET') {
     const skills = await loadSkills();
@@ -1230,7 +1349,7 @@ async function handleVideo(req, res, url, ctx, user) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const { server, store, ctx } = createApp();
+  const { server, store, ctx, runtime } = await createApp();
   try {
     await store.load();
   } catch (e) {
@@ -1247,6 +1366,7 @@ if (isMain) {
   const interrupted = await recoverInterruptedRuns(store, { staleAfterMs: 0 });
   if (interrupted.length) console.log(`[server] marked ${interrupted.length} orphaned run(s) interrupted`);
   server.listen(PORT, HOST, () => console.log(`Agent Village v3 listening on http://${HOST}:${PORT}`));
+  if (runtime) console.log(`[server] Distributed runtime enabled (health port: ${runtime.healthEndpoint?.port ?? 'N/A'})`);
 
   // Graceful shutdown (#4): stop accepting new runs, abort in-flight runs,
   // flush the store, then close. A hard timeout guarantees exit if drain hangs

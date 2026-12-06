@@ -25,6 +25,9 @@ reports/
 # Director teaser renders (runtime, never committed).
 /media/teasers/
 
+# Local copy of the full repo (was accidentally added as a broken submodule).
+metropolis/
+
 # Living City runtime (the query set and code are committed)
 living-city/ledger.jsonl
 living-city/ledger.jsonl.lock

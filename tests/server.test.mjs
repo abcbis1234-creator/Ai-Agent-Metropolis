@@ -11,7 +11,7 @@ async function start() {
   const dir = await mkdtemp(join(tmpdir(), 'av-'));
   const store = new Store(join(dir, 'state.json'));
   await store.load();
-  const { server, ctx } = createApp({ store });
+  const { server, ctx } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   return { server, store, ctx, base: `http://127.0.0.1:${port}` };
@@ -232,7 +232,7 @@ test('graceful drain: aborts tracked runs, flushes, and rejects new chats with 5
   const dir = await mkdtemp(join(tmpdir(), 'av-'));
   const store = new Store(join(dir, 'state.json'));
   await store.load();
-  const { server, ctx } = createApp({ store });
+  const { server, ctx } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
