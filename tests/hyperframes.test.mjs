@@ -26,6 +26,11 @@ test('HyperFrames composition maps the existing timeline to timed local-first HT
   assert.match(html, /data-height="1080"/);
   assert.match(html, /data-fps="60"/);
   assert.match(html, /data-no-timeline/);
+  assert.match(html, /data-duration="3"/);
+  assert.match(html, /<video[^>]+class="clip video-clip"[^>]+data-start="0"[^>]+data-duration="3"[^>]+data-track-index="0"/);
+  assert.match(html, /<audio[^>]+class="clip audio-clip"[^>]+data-start="0\.25"[^>]+data-duration="3"[^>]+data-media-start="0"[^>]+data-track-index="1"/);
+  assert.match(html, /class="clip text-clip"/);
+  assert.match(html, /\.image-clip\{position:absolute/);
   assert.match(html, /data-media-start="0\.5"/);
   assert.match(html, /Hello &lt;Metropolis&gt; &amp; friends/);
   assert.match(html, /sample\.mp4/);
@@ -52,6 +57,22 @@ test('HyperFrames composition preserves native 9:16 portrait dimensions', () => 
   assert.match(html, /data-aspect-ratio="0\.5625"/);
   assert.match(html, /font-size:83px/);
   assert.match(html, /Portrait hook/);
+});
+
+
+test('HyperFrames allocates separate lanes for overlapping clips and preserves track stacking', () => {
+  const timeline = createTimeline({ title: 'Overlapping layers', quality: '1080p60' });
+  const a = addAsset(timeline, { kind: 'video', src: 'https://videos.pexels.com/a.mp4', durationMs: 4000 });
+  const b = addAsset(timeline, { kind: 'video', src: 'https://videos.pexels.com/b.mp4', durationMs: 4000 });
+  addClip(timeline, { assetId: a.id, trackId: 'video-1', in: 0, out: 3000, start: 0 });
+  addClip(timeline, { assetId: b.id, trackId: 'video-1', in: 0, out: 3000, start: 1000 });
+  addClip(timeline, { trackId: 'text-1', duration: 1000, start: 1000, text: 'Overlay' });
+
+  const html = buildHyperFramesHtml(timeline);
+  const videoLanes = [...html.matchAll(/class="clip video-clip"[^>]+data-track-index="(\\d+)"/g)].map((m) => Number(m[1]));
+  const textLane = Number(/class="clip text-clip"[^>]+data-track-index="(\\d+)"/.exec(html)?.[1]);
+  assert.deepEqual(videoLanes, [0, 1]);
+  assert.equal(textLane, 3);
 });
 
 test('HyperFrames composition rejects non-allowlisted media URLs', () => {
