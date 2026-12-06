@@ -52,10 +52,13 @@ tools. Then start a render with:
 Omitting `engine` keeps the existing FFmpeg path. The available engines and
 local CLI status are reported by `video_capabilities`.
 
-The adapter runs `hyperframes lint --json`, `hyperframes check --json`, and
-then `hyperframes render`. It verifies the resulting file with the existing
-FFprobe-based verifier and does not report success when verification is
-unavailable or fails.
+The adapter runs `hyperframes check --json --strict` before rendering. The
+browser check includes the static lint pass plus runtime, layout, motion, and
+audio inspection; it must return a successful report and must not skip the
+browser. It then runs `hyperframes render --quality high`. The current CLI
+accepts `draft`, `standard`, and `high` quality values. The adapter verifies
+the resulting file with FFprobe and rejects missing required audio, incorrect
+dimensions, incorrect frame rate, or an unexpected duration.
 
 ## Data flow and privacy
 
@@ -84,14 +87,16 @@ assets from a text prompt.
 The timeline now supports native portrait presets: `vertical1080p60`
 (1080×1920), `vertical1440p60` (1440×2560), and `vertical4k60`
 (2160×3840). Landscape presets remain available. The quality floor is 1080px
-on the short edge and 1920px on the long edge, in either orientation. Both
-FFmpeg and HyperFrames preserve the selected output dimensions; FFmpeg scales
-and pads source footage to fit, while HyperFrames uses cover framing. Review
-source framing and caption safe zones before publishing. The FFmpeg renderer
-remains available for timelines that depend on its specific filter behavior.
+on the short edge and 1920px on the long edge, in either orientation. FFmpeg
+uses cover scaling and center-cropping for portrait output, while HyperFrames
+uses CSS `object-fit: cover`. Overlapping clips from one Metropolis track are
+assigned separate HyperFrames lanes so the HyperFrames timeline contract is
+preserved. Review source framing and caption safe zones before publishing.
 
 The integration tests cover landscape and portrait quality policy, FFmpeg
-portrait dimensions, generated composition metadata, HTML escaping,
-allowlisted sources, and the no-visual failure path. A full local render test
-requires the operator's installed HyperFrames CLI, browser runtime, FFmpeg,
-FFprobe, and valid media URLs.
+portrait dimensions, HyperFrames clip timing/registration, overlap lane
+allocation, generated composition metadata, HTML escaping, allowlisted
+sources, and the no-visual failure path. CI does not install HyperFrames or
+perform a full MP4 render. A local render still requires the operator's
+installed HyperFrames CLI, browser runtime, FFmpeg, FFprobe, and valid media
+URLs; that smoke test remains a release requirement.
