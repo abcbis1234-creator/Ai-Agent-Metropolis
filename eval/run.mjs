@@ -1,33 +1,109 @@
-import { runGoldenSuite } from '../lib/evaluation/golden-suite.mjs';
-import { classifyFailure } from '../lib/failures.mjs';
+// Evaluation runner: golden suite + Phase 0 benchmark.
+// Usage:
+//   node eval/run.mjs                              # golden suite, mock provider
+//   node eval/run.mjs --provider=groq --outcome    # golden suite, real provider, outcome-graded
+//   node eval/run.mjs --benchmark                  # Phase 0 benchmark, mock provider
+//   node eval/run.mjs --benchmark --provider=groq --attempts 3 --artifacts --trace
+//                                                # Phase 0 benchmark, real provider, 3 attempts, artifacts + traces
 
-const { traces } = await runGoldenSuite({ provider: 'mock' });
+import { runGoldenSuite, summarizeGolden, renderEvalCard } from '../lib/evaluation/golden-suite.mjs';
+import { runBenchmarkSuite, DEFAULT_BENCHMARK } from '../lib/evaluation/benchmark.mjs';
+import { exportTraceJson } from '../lib/evaluation/trace.mjs';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
-let pass = 0;
-let fail = 0;
-const failures = [];
+const args = process.argv.slice(2);
+let provider = 'mock';
+let outcome = false;
+let benchmark = false;
+let attempts = 1;
+let artifacts = false;
+let trace = false;
+let outDir = null;
 
-for (const trace of traces) {
-  const names = new Set(trace.events.map((item) => item.event));
-  const hasDone = names.has('done');
-  const hasMessageEnd = names.has('message_end');
-  const hasBudget = names.has('budget');
-  const ok = trace.status === 200 && hasDone && hasMessageEnd && hasBudget;
-  if (ok) {
-    pass += 1;
-    console.log(`PASS  ${trace.expect.padEnd(14)} ${trace.mission}`);
-  } else {
-    fail += 1;
-    const failure = classifyFailure({ code: 'FORMAT_EMPTY_OUTPUT', message: 'missing done/message_end/budget events' });
-    failures.push(failure);
-    console.log(`FAIL  ${trace.expect.padEnd(14)} ${trace.mission} — missing events (done=${hasDone}, message_end=${hasMessageEnd}, budget=${hasBudget}) failure=${failure.code}`);
+for (const arg of args) {
+  if (arg.startsWith('--provider=')) provider = arg.slice('--provider='.length);
+  else if (arg === '--outcome') outcome = true;
+  else if (arg === '--benchmark') benchmark = true;
+  else if (arg.startsWith('--attempts=')) attempts = Math.max(1, Math.min(5, parseInt(arg.slice('--attempts='.length), 10) || 1));
+  else if (arg === '--artifacts') artifacts = true;
+  else if (arg === '--trace') trace = true;
+  else if (arg.startsWith('--out=')) outDir = arg.slice('--out='.length);
+  else if (arg === '--help' || arg === '-h') {
+    console.log('Usage: node eval/run.mjs [--provider=<id>] [--outcome] [--benchmark] [--attempts=N] [--artifacts] [--trace] [--out=<dir>]');
+    process.exit(0);
   }
 }
 
-if (failures.length) {
-  const byCategory = {};
-  for (const failure of failures) byCategory[failure.category] = (byCategory[failure.category] ?? 0) + 1;
-  console.log(`failure taxonomy: ${Object.entries(byCategory).map(([key, value]) => `${key}=${value}`).join(' ')}`);
+async function main() {
+  if (benchmark) {
+    const report = await runBenchmarkSuite({ suite: DEFAULT_BENCHMARK, provider, attempts });
+
+    console.log(`\n# Benchmark Report — ${report.suiteId} v${report.suiteVersion}`);
+    console.log(`Provider: ${report.provider} | Agent: ${report.agentId} | Attempts: ${report.attempts}`);
+    console.log(`Total tasks: ${report.totalTasks} | Total runs: ${report.totalRuns}`);
+    console.log(`pass@1: ${report.passAt1} | pass@3: ${report.passAt3}`);
+    console.log(`Avg score: ${report.avgScore} | Total cost ms: ${report.totalCostMs}`);
+    console.log('\nBy task:');
+    for (const [taskId, stats] of Object.entries(report.byTask)) {
+      console.log(`  ${taskId}: pass=${stats.passRate} (${stats.passes}/${stats.total}) avgScore=${stats.avgScore}`);
+    }
+
+    if (artifacts || trace) {
+      await mkdir(outDir ?? 'data/eval-out', { recursive: true });
+      const targetDir = outDir ?? 'data/eval-out';
+      const reportPath = join(targetDir, `benchmark-${report.suiteId}-${Date.now()}.json`);
+      await writeFile(reportPath, JSON.stringify(report, null, 2));
+      console.log(`\nReport written to: ${reportPath}`);
+    }
+
+    process.exit(report.passAt1 < 0.5 ? 1 : 0);
+  }
+
+  const { traces, outcome: ranOutcome } = await runGoldenSuite({ provider, outcome });
+
+  let totalCost = 0;
+  for (const trace of traces) {
+    const budgets = trace.events
+      .filter((item) => item.event === 'budget')
+      .map((item) => item.data?.snapshot?.used ?? {});
+    for (const used of budgets) {
+      totalCost += Number(used.cost ?? 0);
+    }
+  }
+
+const card = summarizeGolden({
+  provider,
+  traces,
+  outcome: ranOutcome.checked
+    ? {
+        checked: true,
+        passed: ranOutcome.passed,
+        total: ranOutcome.total,
+        checkedExpectations: ranOutcome.total,
+      }
+    : null,
+});
+
+  console.log(renderEvalCard(card));
+
+  if (ranOutcome && ranOutcome.checked) {
+    console.log(`\npass@1: ${ranOutcome.passAt1} (${ranOutcome.passed}/${ranOutcome.total} missions graded)`);
+    if (ranOutcome.byCategory) {
+      console.log('\nBy category:');
+      for (const [cat, result] of Object.entries(ranOutcome.byCategory)) {
+        const pct = result.checked ? Number((result.passed / result.checked * 100).toFixed(1)) : 0;
+        console.log(`  ${cat}: ${result.passed}/${result.checked} (${pct}%)`);
+      }
+    }
+  }
+  console.log(`\nTotal estimated cost: $${totalCost.toFixed(4)}`);
+  console.log(`\n${card.fixtureCount} golden missions — ${card.verdict}`);
+
+  process.exit(card.verdict === 'BROKEN' ? 1 : 0);
 }
-console.log(`\n${pass}/${pass + fail} golden missions completed the SSE contract (liveness only; outcome not graded)`);
-process.exit(fail ? 1 : 0);
+
+main().catch((err) => {
+  console.error('Eval runner failed:', err);
+  process.exit(1);
+});
