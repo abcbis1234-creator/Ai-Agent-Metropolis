@@ -1,0 +1,17 @@
+{
+  "name": "agent-village-video-three",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free 3D animation worker for Agent Village video pipeline (Remotion + Three.js + FFmpeg)",
+  "dependencies": {
+    "remotion": "^4.0.0",
+    "@remotion/cli": "^4.0.0",
+    "three": "^0.168.0",
+    "@react-three/fiber": "^8.0.0",
+    "@react-three/drei": "^9.0.0",
+    "zod": "^3.0.0",
+    "@three-ws/retarget": "^1.0.0",
+    "@triforge/geometry-nodes": "^1.0.0"
+  }
+}

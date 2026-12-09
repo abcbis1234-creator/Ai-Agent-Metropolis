@@ -1,160 +1,428 @@
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
-const historyKey = 'agent-village-history';
-const capabilityInput = $('#capability-input');
-const buildingInfo = {
-  command: { title: 'Command Center', kicker: 'Village Hall / Decider', copy: 'The Decider synthesizes the council reports, keeps dissent visible, and issues the final call.', detail: 'Routing policy: bounded local run · Verification: enabled · Provider keys: server-only' },
-  research: { title: 'Research Lab', kicker: 'Lyra / Research', copy: 'Lyra maps evidence gaps and labels assumptions before the village commits to a path.', detail: 'Output: evidence gaps · Risk: disconfirming questions · Status: ready' },
-  forge: { title: 'Factory', kicker: 'Forge / Build', copy: 'Forge turns the decision into the smallest testable slice, with a happy path and a failure path.', detail: 'Output: implementation steps · Guardrail: no arbitrary shell execution in browser' },
-  memory: { title: 'Memory Grove', kicker: 'Semantic memory / local', copy: 'The local edition keeps a small browser history so repeated missions remain inspectable.', detail: 'Storage: browser-local · Retention: last 6 missions · Clearable: yes' },
+const state = { agents: {}, conversations: [], conversationId: null, streaming: false, buffer: '', streamEl: null };
+const $ = (id) => document.getElementById(id);
+const els = {
+  conversations: $('conversations'), agents: $('agents'), transcript: $('transcript'),
+  composer: $('composer'), input: $('message'), status: $('status'),
+  title: $('conv-title'), phase: $('phase'), newBtn: $('new-conv'),
+  palette: $('palette'), paletteInput: $('palette-input'), paletteList: $('palette-list'),
+  townStats: $('town-stats'), godButtons: $('god-buttons'), tick: $('tick'),
+  wantForm: $('want-form'), wantInput: $('want-input'), wants: $('wants'),
+  timeline: $('timeline-list'), timelineCount: $('timeline-count'),
+  budget: $('budget'), budgetLabel: $('budget-label'), budgetFill: $('budget-fill'),
 };
+const setStatus = (t) => (els.status.textContent = t ?? '');
 
-function setClock() { const now = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date()); document.title = `Agent Village · ${now}`; }
-setClock(); setInterval(setClock, 30000);
-function getHistory() { try { return JSON.parse(localStorage.getItem(historyKey) || '[]'); } catch { return []; } }
-function saveHistory(result) { const list = [{ id: result.id, mission: result.mission, decision: result.verdict.decision, at: new Date().toISOString() }, ...getHistory().filter(x => x.mission !== result.mission)].slice(0, 6); localStorage.setItem(historyKey, JSON.stringify(list)); $('#history-count').textContent = list.length; }
-function setRunning(isRunning) { $$('[data-agent]').forEach((agent) => agent.classList.toggle('working', isRunning)); $('#agent-live-count').textContent = isRunning ? '5' : '0'; }
-function setWorkbenchStatus(status, confidence = '—') { $('#workbench-status').textContent = status; $('#workbench-confidence').textContent = confidence; }
-function addActivity(title, detail, state = 'done') { const stream = $('#activity-stream'); const item = document.createElement('div'); item.className = 'activity-item'; const dot = document.createElement('span'); dot.className = `activity-dot ${state}`; const copy = document.createElement('div'); const strong = document.createElement('b'); strong.textContent = title; const small = document.createElement('small'); small.textContent = detail; copy.append(strong, small); item.append(dot, copy); stream.appendChild(item); }
-async function loadAgentContract() { try { const response = await fetch('/api/agent-contract'); const contract = await response.json(); $('#handoff-code').textContent = JSON.stringify(contract, null, 2); $('#copy-contract').dataset.contract = JSON.stringify(contract); } catch { $('#handoff-code').textContent = 'Contract unavailable'; } }
-async function loadCapabilities() {
-  try {
-    const response = await fetch('/api/capabilities');
-    const payload = await response.json();
-    const list = $('#capability-list');
-    list.textContent = '';
-    payload.capabilities.filter((item) => item.key !== 'auto').forEach((item) => {
-      const row = document.createElement('div'); row.className = 'capability-chip';
-      const icon = document.createElement('span'); icon.className = 'capability-icon'; icon.textContent = item.icon;
-      const copy = document.createElement('div'); const name = document.createElement('strong'); name.textContent = item.name; const description = document.createElement('small'); description.textContent = item.description; copy.append(name, description); row.append(icon, copy); list.appendChild(row);
-    });
-  } catch { /* The core app remains useful if the registry endpoint is unavailable. */ }
-}
-function showBuilding(key) { const info = buildingInfo[key]; if (!info) return; $('#building-kicker').textContent = info.kicker; $('#building-title').textContent = info.title; $('#building-copy').textContent = info.copy; $('#building-details').textContent = info.detail; $('#building-dialog').showModal(); }
-$$('[data-building]').forEach((button) => button.addEventListener('click', () => showBuilding(button.dataset.building)));
-$$('.view-tab').forEach((button) => button.addEventListener('click', () => { $$('.view-tab').forEach((tab) => tab.classList.toggle('active', tab === button)); const view = button.dataset.view; $('#town-view').classList.toggle('hidden', view !== 'town'); $('#station-view').classList.toggle('hidden', view !== 'station'); $('#workbench-view').classList.toggle('hidden', view !== 'workbench'); $('#mode-caption').textContent = view === 'town' ? 'Town view / live overview' : view === 'station' ? 'Station view / orchestration graph' : 'Workbench / supervised execution'; }));
-
-function drawOutput(result) {
-  const reports = $('#report-list'); reports.textContent = '';
-  const latest = result.reports.filter((report) => report.round === result.rounds);
-  const colors = { nova: '#bd9aff', atlas: '#7bb9ff', lyra: '#83d69b', forge: '#f8a05b', echo: '#ff9fbb' };
-  latest.forEach((report) => { const row = document.createElement('article'); row.className = 'report-row'; const meta = document.createElement('div'); meta.className = 'report-meta'; meta.style.color = colors[report.role.key]; meta.textContent = report.role.name; const metaSmall = document.createElement('small'); metaSmall.textContent = `${report.role.specialty} · R${report.round}`; meta.appendChild(metaSmall); const text = document.createElement('p'); text.textContent = report.text; row.append(meta, text); reports.appendChild(row); });
-  const panel = $('#decider-panel'); panel.textContent = ''; const title = document.createElement('div'); title.className = 'panel-title'; title.textContent = 'DECIDER / FINAL WORD'; const h = document.createElement('h3'); h.textContent = result.verdict.decision; const rationale = document.createElement('p'); rationale.textContent = result.verdict.rationale; const dissentLabel = document.createElement('h4'); dissentLabel.textContent = 'Dissent / watch-outs'; const dissent = document.createElement('p'); dissent.textContent = result.verdict.dissent; const nextLabel = document.createElement('h4'); nextLabel.textContent = 'Next actions'; const list = document.createElement('ul'); result.verdict.next_actions.forEach((action) => { const li = document.createElement('li'); li.textContent = action; list.appendChild(li); }); const deliverableLabel = document.createElement('h4'); deliverableLabel.textContent = `Deliverable / ${result.deliverable.title}`; const deliverable = document.createElement('div'); deliverable.className = 'deliverable-stack'; result.deliverable.sections.slice(0, 5).forEach((section) => { const item = document.createElement('p'); item.className = 'deliverable-item'; item.textContent = `${section.name}: ${section.content}`; deliverable.appendChild(item); }); panel.append(title, h, rationale, dissentLabel, dissent, nextLabel, list, deliverableLabel, deliverable);
-  $('#output-title').textContent = result.mission; $('#mission-card-title').textContent = result.mission; $('#mission-card-copy').textContent = `${result.capability.name} route · ${result.capability.tools.join(' · ')}`; $('#mission-progress').style.width = '100%'; $('#mission-progress-label').textContent = '100% complete'; $('#town-title').textContent = `The village routed to ${result.capability.name}.`; $('#town-subtitle').textContent = 'Every report is labeled MANAGED LOCAL DEMO and every next action is inspectable.'; $('#bubble-one').textContent = result.capability.name.toLowerCase(); $('#bubble-two').textContent = 'verifying'; $('#bubble-three').textContent = 'delivered'; $('#kpi-missions').textContent = getHistory().length; $('#kpi-reports').textContent = result.reports.length; $('#kpi-wake').textContent = 'complete'; $('#station-calls').textContent = result.reports.length + 1; $('#station-cost').textContent = '$0.00'; $('#latest-trail').textContent = ''; [`Router selected ${result.capability.name}`, 'Five bounded reports returned', 'Decider issued verdict'].forEach((step, index) => { const p = document.createElement('p'); p.className = 'policy-row'; const s = document.createElement('span'); s.textContent = `${String(index + 1).padStart(2, '0')}  ${step}`; const b = document.createElement('b'); b.textContent = 'done'; p.append(s, b); $('#latest-trail').appendChild(p); }); setWorkbenchStatus('REVIEW', result.verdict.confidence.toUpperCase()); $('#activity-stream').textContent = ''; addActivity('Request accepted', 'Mission context bounded at the server edge.'); addActivity(`Routed to ${result.capability.name}`, result.capability.tools.join(' · ')); addActivity('Council reports returned', `${result.reports.length} labeled reports available.`); addActivity('Decider ready for review', 'Approve, pause, or hand off the contract.', 'active');
-}
-
-async function runMission(event) { event.preventDefault(); const mission = $('#mission-input').value.trim(); const rounds = Number($('#round-input').value); const capability = capabilityInput.value; if (!mission) return; const dialog = $('#mission-dialog'); const start = $('#run-mission'); start.disabled = true; start.textContent = 'Council running…'; setRunning(true); setWorkbenchStatus('RUNNING', '—'); $('#activity-stream').textContent = ''; addActivity('Request accepted', 'Building a bounded plan…', 'active'); $('#mission-progress').style.width = '32%'; $('#town-title').textContent = 'Agents are moving through the village.'; $('#town-subtitle').textContent = 'Routing → reports → verification → Decider'; try { const response = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mission, rounds, capability }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Mission failed'); drawOutput(result); saveHistory(result); dialog.close(); } catch (error) { setWorkbenchStatus('BLOCKED', 'LOW'); addActivity('Run blocked', error.message, 'error'); $('#mission-card-copy').textContent = error.message; $('#town-title').textContent = 'The village needs another try.'; } finally { start.disabled = false; start.innerHTML = 'Start council <b>↗</b>'; setRunning(false); } }
-$('#open-mission').addEventListener('click', () => $('#mission-dialog').showModal()); $('#mission-form').addEventListener('submit', runMission); $('#open-history').addEventListener('click', () => { const items = getHistory(); if (items.length) { $('#mission-card-title').textContent = items[0].mission; $('#mission-card-copy').textContent = items[0].decision; } });
-$('#kpi-missions').textContent = getHistory().length; $('#history-count').textContent = getHistory().length;
-$('#approve-plan').addEventListener('click', () => { setWorkbenchStatus('APPROVED', 'HIGH'); addActivity('Plan approved', 'The next connector may execute only within the reviewed scope.', 'active'); }); $('#pause-run').addEventListener('click', () => { setWorkbenchStatus('PAUSED', '—'); addActivity('Run paused', 'No external action will continue until resumed.', 'error'); }); $('#copy-contract').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#copy-contract').dataset.contract || $('#handoff-code').textContent); $('#copy-contract').textContent = 'Copied'; setTimeout(() => { $('#copy-contract').textContent = 'Copy contract'; }, 1500); } catch { $('#copy-contract').textContent = 'Select and copy'; } }); loadCapabilities(); loadAgentContract();
-
-
-// Live multi-model council. Each provider is selected explicitly; token remains in memory only.
-let lastCouncilSessionId = null;
-const councilForm = document.querySelector('#council-form');
-if (councilForm) councilForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const button = document.querySelector('#run-live-council');
-  const output = document.querySelector('#council-results');
-  const mission = document.querySelector('#council-mission').value.trim();
-  const token = document.querySelector('#council-token').value;
-  const assignments = [...councilForm.querySelectorAll('[data-role]')].map((select) => ({ role: select.dataset.role, provider: select.value }));
-  button.disabled = true; button.textContent = 'Running five agents…'; output.textContent = 'Calling selected models. This may take a little while…';
-  try {
-    const response = await fetch('/api/council/run', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-model-token': token }, body: JSON.stringify({ mission, assignments }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Council request failed');
-    lastCouncilSessionId = result.id;
-    document.querySelector('#learning-session-label').textContent = 'Session ' + result.id;
-    output.textContent = '';
-    result.reports.forEach((report) => {
-      const card = document.createElement('article'); card.className = 'council-report';
-      const heading = document.createElement('h3'); heading.textContent = report.role.name + ' · ' + report.role.specialty;
-      const meta = document.createElement('small'); meta.textContent = report.provider + ' / ' + report.model;
-      const body = document.createElement('pre'); body.textContent = report.text;
-      card.append(heading, meta, body); output.appendChild(card);
-    });
-    const notice = document.createElement('p'); notice.className = 'model-note'; notice.textContent = result.notice; output.appendChild(notice);
-  } catch (error) { output.textContent = error.message; }
-  finally { button.disabled = false; button.textContent = 'Run live council ↗'; }
-});
-
-
-// Supervised learning: feedback is stored, proposals are evaluated, and only approved guidance is used.
-const learningToken = () => document.querySelector('#council-token')?.value || '';
-async function learningRequest(path, method = 'GET', body = undefined) {
-  const headers = { 'x-model-token': learningToken() };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Learning request failed');
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail ?? data.error ?? `HTTP ${res.status}`);
   return data;
 }
-function addLearningText(parent, tag, value, className = '') {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.textContent = value;
-  parent.appendChild(node);
-  return node;
+
+function renderAgents() {
+  els.agents.replaceChildren();
+  for (const a of Object.values(state.agents)) {
+    const li = document.createElement('li');
+    li.className = 'agent';
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = a.color;
+    const label = document.createElement('div');
+    const name = document.createElement('strong'); name.textContent = `${a.emoji} ${a.name}`;
+    const role = document.createElement('span'); role.className = 'role'; role.textContent = a.role;
+    label.append(name, role); li.append(dot, label); els.agents.append(li);
+  }
 }
-async function refreshLearning() {
-  const status = document.querySelector('#learning-status');
-  status.textContent = 'Loading supervised learning history…';
+
+function renderConversations() {
+  els.conversations.replaceChildren();
+  for (const c of state.conversations) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'conv-btn' + (c.id === state.conversationId ? ' active' : '');
+    btn.textContent = c.title;
+    btn.addEventListener('click', () => openConversation(c.id).catch((e) => setStatus(e.message)));
+    li.append(btn); els.conversations.append(li);
+  }
+}
+
+function bubble({ role, agentId, content, kind }) {
+  const wrap = document.createElement('div');
+  wrap.className = `bubble ${role}${kind ? ' ' + kind : ''}`;
+  const who = document.createElement('div'); who.className = 'who';
+  if (role === 'user') who.textContent = 'you';
+  else if (agentId === 'system') who.textContent = 'system';
+  else { const a = state.agents[agentId]; who.textContent = a ? `${a.emoji} ${a.name}` : agentId ?? 'agent'; if (a) who.style.color = a.color; }
+  const body = document.createElement('div'); body.className = 'body'; body.textContent = content;
+  wrap.append(who, body);
+  return wrap;
+}
+
+function chip({ icon, label, detail }) {
+  const el = document.createElement('div');
+  el.className = 'chip';
+  const l = document.createElement('span'); l.className = 'label'; l.textContent = `${icon} ${label}`;
+  const d = document.createElement('span'); d.className = 'detail'; d.textContent = detail ?? '';
+  el.append(l, d);
+  return el;
+}
+
+function scrollBottom() { els.transcript.scrollTop = els.transcript.scrollHeight; }
+
+/* ---------- run timeline (OBS-060) ---------- */
+
+function clearTimeline() {
+  if (!els.timeline) return;
+  els.timeline.replaceChildren();
+  if (els.timelineCount) els.timelineCount.textContent = '0';
+}
+
+function addTimeline(kind, label, detail) {
+  if (!els.timeline) return;
+  const li = document.createElement('li');
+  li.className = 'tl-item' + (kind ? ` ${kind}` : '');
+  const dot = document.createElement('span'); dot.className = 'tl-dot';
+  const body = document.createElement('div');
+  const l = document.createElement('span'); l.className = 'tl-label'; l.textContent = label;
+  const t = document.createElement('span'); t.className = 'tl-time'; t.textContent = new Date().toLocaleTimeString([], { hour12: false });
+  body.append(l);
+  if (detail) {
+    const d = document.createElement('span'); d.className = 'tl-detail'; d.textContent = String(detail); body.append(d);
+  }
+  body.append(t);
+  li.append(dot, body);
+  els.timeline.append(li);
+  while (els.timeline.children.length > 200) els.timeline.firstElementChild.remove();
+  if (els.timelineCount) els.timelineCount.textContent = String(els.timeline.children.length);
+  const rail = els.timeline.parentElement;
+  if (rail) rail.scrollTop = rail.scrollHeight;
+}
+
+/* ---------- live budget meter (UX-069) ---------- */
+
+function resetBudget() {
+  if (!els.budget) return;
+  els.budget.hidden = true;
+  els.budget.classList.remove('warn', 'over');
+  if (els.budgetFill) els.budgetFill.style.width = '0%';
+  if (els.budgetLabel) els.budgetLabel.textContent = 'budget';
+}
+
+function updateBudget(snapshot) {
+  if (!els.budget || !snapshot) return;
+  const caps = snapshot.caps ?? {};
+  const used = snapshot.used ?? {};
+  const tokenCap = Number(caps.tokens) || 0;
+  const tokenUsed = Number(used.tokens) || 0;
+  const costCap = Number(caps.cost) || 0;
+  const costUsed = Number(used.cost) || 0;
+  const ratios = [];
+  if (tokenCap > 0) ratios.push(tokenUsed / tokenCap);
+  if (costCap > 0) ratios.push(costUsed / costCap);
+  const worst = ratios.length ? Math.max(...ratios) : 0;
+
+  els.budget.hidden = false;
+  els.budgetLabel.textContent = `${tokenUsed}/${tokenCap} tokens · $${costUsed.toFixed(2)}/$${costCap.toFixed(2)} · ${Math.max(0, tokenCap - tokenUsed)} tokens left`;
+  els.budgetFill.style.width = `${Math.min(100, Math.max(0, worst * 100)).toFixed(1)}%`;
+  els.budget.classList.toggle('warn', worst >= 0.8 && worst < 1);
+  els.budget.classList.toggle('over', worst >= 1);
+}
+
+async function loadAgents() { const { agents } = await api('/api/agents'); state.agents = Object.fromEntries(agents.map((a) => [a.id, a])); renderAgents(); }
+async function loadConversations() { const { conversations } = await api('/api/conversations'); state.conversations = conversations; renderConversations(); }
+
+/* ---------- town ---------- */
+
+async function loadTown() {
   try {
-    const state = await learningRequest('/api/learning/state');
-    const proposals = document.querySelector('#learning-proposals');
-    const versions = document.querySelector('#learning-versions');
-    proposals.textContent = '';
-    versions.textContent = '';
-    const pending = state.proposals.filter((item) => item.status === 'pending');
-    if (!pending.length) addLearningText(proposals, 'p', 'No pending proposals.', 'muted');
-    pending.forEach((item) => {
-      const card = document.createElement('article'); card.className = 'learning-item';
-      addLearningText(card, 'b', item.text);
-      addLearningText(card, 'small', 'Quality gate: ' + Math.round(item.evaluation.score * 100) + '% · ' + item.evaluation.note);
-      const actions = document.createElement('div'); actions.className = 'learning-actions';
-      for (const decision of ['approve', 'reject']) {
-        const button = document.createElement('button'); button.type = 'button'; button.textContent = decision === 'approve' ? 'Approve guidance' : 'Reject'; button.addEventListener('click', async () => {
-          button.disabled = true;
-          try { await learningRequest('/api/learning/decision', 'POST', { proposalId: item.id, decision, reviewer: 'dashboard human reviewer' }); await refreshLearning(); }
-          catch (error) { status.textContent = error.message; button.disabled = false; }
-        });
-        actions.appendChild(button);
+    const [stats, wants] = await Promise.all([
+      api('/api/town/stats'),
+      api('/api/wants?status=open'),
+    ]);
+    if (els.townStats) {
+      els.townStats.textContent = `${stats.agents} agents · ${stats.wants.open} open wants · ${stats.worldEvents} events · ${stats.runs} runs`;
+    }
+    renderWants(wants.wants ?? []);
+  } catch { /* the town panel is optional */ }
+}
+
+function renderWants(wants) {
+  if (!els.wants) return;
+  els.wants.replaceChildren();
+  if (!wants.length) {
+    const li = document.createElement('li');
+    li.className = 'want-empty';
+    li.textContent = 'No open wants.';
+    els.wants.append(li);
+    return;
+  }
+  for (const w of wants) {
+    const li = document.createElement('li');
+    li.className = 'want';
+    const text = document.createElement('span');
+    text.className = 'want-text';
+    text.textContent = w.text;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'want-btn';
+    btn.textContent = w.status === 'open' ? 'Claim' : w.status === 'claimed' ? 'Fulfill' : w.status;
+    btn.addEventListener('click', async () => {
+      try {
+        if (w.status === 'open') {
+          await api(`/api/wants/${w.id}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        } else if (w.status === 'claimed') {
+          await api(`/api/wants/${w.id}/fulfill`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ result: 'done' }) });
+        }
+        await loadTown();
+      } catch (e) { setStatus(e.message); }
+    });
+    li.append(text, btn);
+    els.wants.append(li);
+  }
+}
+
+async function godMode(action) {
+  try {
+    await api('/api/godmode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, magnitude: 2 }) });
+    await loadTown();
+  } catch (e) { setStatus(e.message); }
+}
+
+async function postWant(text) {
+  try {
+    await api('/api/wants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    await loadTown();
+  } catch (e) { setStatus(e.message); }
+}
+
+async function tick() {
+  try {
+    const r = await api('/api/town/tick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    setStatus(`tick ${r.tick}: ${r.events.length} notices`);
+    await loadTown();
+  } catch (e) { setStatus(e.message); }
+}
+
+async function newConversation() {
+  if (state.streaming) { setStatus('Wait for the current run to finish.'); return; }
+  const c = await api('/api/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: 'planner' }) });
+  state.conversations.unshift(c); renderConversations(); await openConversation(c.id);
+}
+
+async function openConversation(id) {
+  // Switching mid-stream would append the active run's events to a different
+  // transcript, so keep the user on the conversation that is streaming.
+  if (state.streaming && id !== state.conversationId) { setStatus('Wait for the current run to finish.'); return; }
+  state.conversationId = id;
+  const c = await api(`/api/conversations/${id}`);
+  els.title.textContent = c.title;
+  els.transcript.replaceChildren();
+  clearTimeline(); resetBudget();
+  for (const m of c.messages) els.transcript.append(bubble(m));
+  renderConversations(); scrollBottom();
+}
+
+async function* sseStream(response) {
+  const reader = response.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const raw = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      let event = 'message'; const data = [];
+      for (const line of raw.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7);
+        else if (line.startsWith('data: ')) data.push(line.slice(6));
       }
-      card.appendChild(actions); proposals.appendChild(card);
-    });
-    if (!state.versions.length) addLearningText(versions, 'p', 'No approved guidance versions yet.', 'muted');
-    state.versions.forEach((item) => {
-      const card = document.createElement('article'); card.className = 'learning-item';
-      addLearningText(card, 'b', 'Version ' + item.number + (item.id === state.activeVersion?.id ? ' · ACTIVE' : ''));
-      addLearningText(card, 'small', item.guidance);
-      versions.appendChild(card);
-    });
-    status.textContent = 'Loaded ' + state.sessions.length + ' recent live sessions, ' + state.feedback.length + ' feedback entries, and ' + state.proposals.length + ' proposals. Active guidance: ' + (state.activeVersion ? 'version ' + state.activeVersion.number : 'none yet') + '.';
-  } catch (error) { status.textContent = error.message; }
+      if (data.length) { try { yield { event, data: JSON.parse(data.join('\n')) }; } catch { yield { event, data: data.join('\n') }; } }
+    }
+  }
 }
-const learningForm = document.querySelector('#learning-feedback-form');
-if (learningForm) learningForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const status = document.querySelector('#learning-status');
-  if (!lastCouncilSessionId) { status.textContent = 'Run the live model council first; feedback must reference a real session.'; return; }
-  const button = document.querySelector('#submit-learning-feedback');
-  button.disabled = true;
+
+async function sendMessage(message) {
+  if (state.streaming) return;
+  state.streaming = true;
+  clearTimeline(); resetBudget();
+  addTimeline('', 'Run started', message.slice(0, 120));
+  els.transcript.append(bubble({ role: 'user', content: message })); scrollBottom();
+
   try {
-    const result = await learningRequest('/api/learning/feedback', 'POST', {
-      sessionId: lastCouncilSessionId,
-      rating: Number(document.querySelector('#learning-rating').value),
-      comment: document.querySelector('#learning-comment').value,
-      improvement: document.querySelector('#learning-improvement').value
+    const res = await fetch(`/api/conversations/${state.conversationId}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
     });
-    status.textContent = result.proposal ? 'Feedback saved. Proposal quality score: ' + Math.round(result.proposal.evaluation.score * 100) + '%. ' + result.proposal.evaluation.note : 'Feedback saved. No guidance proposal was submitted.';
-    await refreshLearning();
-  } catch (error) { status.textContent = error.message; }
-  finally { button.disabled = false; }
+    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error ?? `HTTP ${res.status}`); }
+
+    for await (const { event, data } of sseStream(res)) {
+      if (event === 'phase') {
+        els.phase.hidden = false; els.phase.textContent = `phase · ${data.phase}`; els.phase.style.color = state.agents[data.agentId]?.color ?? '';
+        addTimeline('', `Phase ${data.phase}`, data.agentId ?? '');
+      }
+      else if (event === 'heartbeat') { /* liveness only */ }
+      else if (event === 'memory_packet') {
+        if (data.packet.length) {
+          const staleCount = data.packet.filter((p) => p.stale).length;
+          const label = `recalled ${data.packet.length} memories${staleCount ? ` (${staleCount} stale)` : ''}`;
+          const detail = data.packet.map((p) => `${p.stale ? '⚠ ' : ''}${p.text}`).join(' · ');
+          els.transcript.append(chip({ icon: '📚', label, detail }));
+          addTimeline(staleCount ? 'warn' : '', `Recalled ${data.packet.length} memories${staleCount ? `, ${staleCount} stale premise` : ''}`, data.packet.map((p) => `${p.stale ? '⚠ ' : ''}${p.text}`).join(' · ').slice(0, 140));
+        }
+        scrollBottom();
+      }
+      else if (event === 'skills_selected') {
+        els.transcript.append(chip({ icon: '🧩', label: `skills: ${data.skills.length}`, detail: data.skills.map((s) => s.name).join(' · ') }));
+        scrollBottom();
+      }
+      else if (event === 'scout_report') {
+        els.transcript.append(chip({ icon: '🔍', label: 'scout', detail: `intent: ${data.intent}, domain: ${data.domain}${data.ambiguities?.length ? `, ambiguities: ${data.ambiguities.join(', ')}` : ''}` }));
+        addTimeline('', 'Scout report', `${data.intent} · ${data.domain}`);
+        scrollBottom();
+      }
+      else if (event === 'planner_raw') {
+        els.transcript.append(chip({ icon: '🧭', label: `plan: ${data.steps.length} step${data.steps.length === 1 ? '' : 's'}`, detail: data.steps.map((s) => `${s.tool}(${JSON.stringify(s.args ?? {})})`).join(' · ') || 'no tools' }));
+        addTimeline('', `Plan · ${data.steps.length} step${data.steps.length === 1 ? '' : 's'}`, data.steps.map((s) => s.tool).join(' · ') || 'no tools');
+        scrollBottom();
+      }
+      else if (event === 'checkpoint') {
+        addTimeline('ok', `Checkpoint · ${data.phase}`, 'saved');
+      }
+      else if (event === 'security_decision') {
+        const v = data.decision.verdict;
+        const icon = v === 'deny' ? '⛔' : v === 'require_approval' ? '🔐' : '✅';
+        els.transcript.append(chip({ icon, label: `security ${v}`, detail: `${data.decision.tool}: ${(data.decision.reasons ?? []).join('; ') || 'ok'}` }));
+        addTimeline(v === 'deny' ? 'error' : v === 'require_approval' ? 'warn' : 'ok', `Security ${v}`, `${data.decision.tool}: ${(data.decision.reasons ?? []).join('; ') || 'ok'}`);
+        scrollBottom();
+      }
+      else if (event === 'tool_result') {
+        els.transcript.append(chip({ icon: '⚙', label: data.tool, detail: String(data.result).slice(0, 200) }));
+        addTimeline('ok', `Tool ${data.tool}`, String(data.result).slice(0, 120));
+        scrollBottom();
+      }
+      else if (event === 'tool_error') {
+        els.transcript.append(chip({ icon: '✗', label: `${data.tool} failed`, detail: data.error }));
+        addTimeline('error', `Tool ${data.tool} failed`, `${data.error}${data.failure ? ` (${data.failure.code})` : ''}`);
+        scrollBottom();
+      }
+      else if (event === 'verification') {
+        if (data.findings?.length) els.transcript.append(chip({ icon: '🛡️', label: `verifier: ${data.severity}`, detail: data.findings.map((f) => f.kind).join(', ') }));
+        addTimeline(data.findings?.length ? 'warn' : 'ok', `Verification · ${data.severity}`, (data.findings ?? []).map((f) => f.kind).join(', '));
+        scrollBottom();
+      }
+      else if (event === 'message_start') {
+        state.streamEl = bubble({ role: 'agent', agentId: data.agentId, content: '' });
+        state.streamEl.classList.add('streaming'); state.buffer = '';
+        els.transcript.append(state.streamEl); scrollBottom();
+      }
+      else if (event === 'chunk') {
+        state.buffer += data.content;
+        const body = state.streamEl?.querySelector('.body'); if (body) body.textContent = state.buffer;
+        scrollBottom();
+      }
+      else if (event === 'message_end') { state.streamEl?.classList.remove('streaming'); state.streamEl = null; }
+      else if (event === 'critique') {
+        const v = data.verdict;
+        els.transcript.append(chip({ icon: v.overall === 'reject' ? '⚖️' : '✓', label: `critic: ${v.overall} (${v.calibrated})`, detail: (v.findings ?? []).map((f) => f.finding ?? (f.gaps?.join(', ')) ?? f.counterCase).filter(Boolean).join(' · ') || 'no findings' }));
+        addTimeline(v.overall === 'reject' ? 'warn' : 'ok', `Critic ${v.overall}`, `${v.calibrated} confidence`);
+        scrollBottom();
+      }
+      else if (event === 'revision_requested') {
+        els.transcript.append(chip({ icon: '🔁', label: 'critic requested a revision', detail: (data.findings ?? []).map((f) => f.finding ?? f.gaps?.join(', ') ?? f.counterCase).filter(Boolean).join(' · ') || data.summary || '' }));
+        addTimeline('warn', 'Revision requested', data.summary ?? '');
+        scrollBottom();
+      }
+      else if (event === 'archive_written') {
+        els.transcript.append(chip({ icon: '🗂️', label: 'memory saved', detail: `id ${String(data.memoryId ?? '').slice(0, 8)}` }));
+        addTimeline('ok', 'Memory archived', (data.lessons ?? []).join(' · '));
+        scrollBottom();
+      }
+      else if (event === 'tool_denied') {
+        els.transcript.append(chip({ icon: '⛔', label: `${data.tool} denied`, detail: (data.reasons ?? []).join('; ') }));
+        addTimeline('error', `Tool ${data.tool} denied`, (data.reasons ?? []).join('; '));
+        scrollBottom();
+      }
+      else if (event === 'phase_resumed') {
+        addTimeline('ok', `Resumed ${data.phase}`, 'from checkpoint');
+      }
+      else if (event === 'suspended') {
+        addTimeline('warn', `Suspended at ${data.phase}`, 'resume to continue');
+        setStatus('Run suspended. Resume to continue.');
+      }
+      else if (event === 'cancelled') {
+        addTimeline('warn', 'Run cancelled', 'the client or an operator stopped it');
+      }
+      else if (event === 'interrupted') {
+        addTimeline('error', 'Run interrupted', 'the server restarted before it finished');
+      }
+      else if (event === 'phase_gate_failed') {
+        addTimeline('error', `Gate failed · ${data.phase}`, (data.reasons ?? []).join('; '));
+      }
+      else if (event === 'budget') {
+        updateBudget(data.snapshot);
+        els.transcript.append(chip({ icon: '💾', label: 'budget', detail: `tokens: ${data.snapshot.used.tokens}, tools: ${data.snapshot.used.toolCalls}, ${data.snapshot.elapsedMs}ms` }));
+      }
+      else if (event === 'done') {
+        addTimeline('ok', 'Run complete', '');
+      }
+      else if (event === 'error') {
+        els.transcript.append(bubble({ role: 'agent', agentId: 'system', content: `Error (${data.where ?? 'run'}): ${data.message}${data.failure ? ` [${data.failure.code}]` : ''}` }));
+        addTimeline('error', `Error · ${data.where ?? 'run'}`, `${data.message}${data.failure ? ` (${data.failure.code})` : ''}`);
+      }
+    }
+  } catch (err) {
+    els.transcript.append(bubble({ role: 'agent', agentId: 'system', content: `Error: ${err.message}` }));
+  } finally {
+    state.streaming = false; state.streamEl = null; state.buffer = '';
+    els.phase.hidden = true; scrollBottom();
+    loadConversations().catch(() => {});
+  }
+}
+
+function openPalette() { els.palette.hidden = false; els.paletteInput.value = ''; renderPaletteList(''); els.paletteInput.focus(); }
+function closePalette() { els.palette.hidden = true; }
+function renderPaletteList(q) {
+  const query = q.toLowerCase();
+  els.paletteList.replaceChildren();
+  for (const c of state.conversations.filter((c) => c.title.toLowerCase().includes(query))) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = c.title;
+    btn.addEventListener('click', () => { closePalette(); openConversation(c.id).catch((e) => setStatus(e.message)); });
+    li.append(btn); els.paletteList.append(li);
+  }
+}
+
+els.composer.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!state.conversationId) { setStatus('Create a conversation first.'); return; }
+  const message = els.input.value.trim();
+  if (!message) return;
+  els.input.value = ''; setStatus(''); sendMessage(message);
 });
-document.querySelector('#refresh-learning')?.addEventListener('click', refreshLearning);
-document.querySelector('#rollback-learning')?.addEventListener('click', async () => {
-  const status = document.querySelector('#learning-status');
-  try { await learningRequest('/api/learning/rollback', 'POST', { reviewer: 'dashboard human reviewer' }); status.textContent = 'Rolled back to the previous approved guidance version.'; await refreshLearning(); }
-  catch (error) { status.textContent = error.message; }
+els.newBtn.addEventListener('click', () => newConversation().catch((e) => setStatus(e.message)));
+els.godButtons?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (btn) godMode(btn.dataset.action);
 });
+els.tick?.addEventListener('click', tick);
+els.wantForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = els.wantInput.value.trim();
+  if (!text) return;
+  els.wantInput.value = '';
+  postWant(text);
+});
+els.paletteInput.addEventListener('input', (e) => renderPaletteList(e.target.value));
+els.palette.addEventListener('click', (e) => { if (e.target === els.palette) closePalette(); });
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+  if (e.key === 'Escape') closePalette();
+});
+
+(async function boot() {
+  try {
+    await loadAgents(); await loadConversations(); await loadTown();
+    if (state.conversations.length > 0) await openConversation(state.conversations[0].id);
+    else await newConversation();
+  } catch (err) { setStatus(`Boot failed: ${err.message}`); }
+})();
