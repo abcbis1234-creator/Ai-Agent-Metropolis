@@ -29,6 +29,7 @@
     "score": "node scripts/score.mjs",
     "score:selftest": "node scripts/score-selftest.mjs",
     "genesis:foundry": "node scripts/genesis-foundry.mjs",
-    "check:boundaries": "node scripts/check-boundaries.mjs"
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "smoke-test": "node scripts/smoke-test.mjs"
   }
 }

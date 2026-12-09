@@ -2,12 +2,91 @@
 
 A multi-agent orchestrator — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
 
-## Quick start
+## Quick Start
 
-    git clone <repo>
-    cd Agent-Village
-    npm start        # http://127.0.0.1:3000
-    node bin/cli.mjs # CLI REPL
+Get running in under 10 minutes with a free provider (Groq, OpenRouter, Gemini, etc.) or offline with the built-in mock provider.
+
+### 1. Install
+
+```bash
+git clone <repo>
+cd Agent-Village
+npm install   # zero runtime dependencies; installs dev tooling only
+```
+
+### 2. Get a free API key (recommended)
+
+The system works offline with `mock` (deterministic, no network). For real LLM capabilities, get a free key:
+
+- **Groq** (recommended): https://console.groq.com — free tier includes Llama 3.3 70B
+- **OpenRouter**: https://openrouter.ai — free models including Llama, DeepSeek, Gemma
+- **Google Gemini**: https://aistudio.google.com — free tier
+- **Ollama** (local): https://ollama.com — run models locally, no API key
+
+### 3. Configure environment variables
+
+Create a `.env` file (or export these):
+
+```bash
+# Required for real provider
+GROQ_API_KEY=gsk_...          # from Groq console
+GROQ_MODEL=llama-3.3-70b-versatile
+
+# Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
+VILLAGE_PROVIDER=groq
+
+# Optional: offline mode (mock only, no network)
+# VILLAGE_OFFLINE=1
+
+# Optional: require auth on API routes
+# VILLAGE_API_TOKEN=your-secret-token
+```
+
+### 4. Run the server
+
+```bash
+npm start        # http://127.0.0.1:3000
+npm run dev      # watch mode (auto-restart on change)
+```
+
+Open `http://127.0.0.1:3000` for the web UI, or `http://127.0.0.1:3000/director.html` for the creative workbench.
+
+### 5. Prove it works — Smoke Test
+
+Run the end-to-end smoke test. It sends a verifiable task ("compute 2+2 with the calculator") through the full 8-role pipeline and asserts the correct answer.
+
+```bash
+# With mock provider (offline, no key needed)
+npm run smoke-test
+
+# With Groq (real free provider)
+GROQ_API_KEY=gsk_... npm run smoke-test -- --provider=groq
+
+# With a specific category
+npm run smoke-test -- --provider=groq --category=coding
+```
+
+Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator: true`.
+
+### 6. Release Gate with a free model
+
+Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
+
+```bash
+GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile \
+  node eval/run.mjs --provider=groq --outcome
+```
+
+This runs the golden suite with outcome rubrics and reports pass@1. A green result means the system reliably completes real tasks with a free model.
+
+### 7. Full verification
+
+```bash
+npm run verify   # lint + tests + evals + Eval Card + evaluator audit
+```
+
+---
+
 
 ## Roles
 

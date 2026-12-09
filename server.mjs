@@ -12,6 +12,7 @@ import { createMetrics } from './lib/metrics.mjs';
 import { VectorMemory } from './lib/memory.mjs';
 import { Archivist } from './lib/archivist.mjs';
 import { probeAllProviders, listProviders, defaultProvider, providerHealth, chatStream, chatStreamWithFallback, providerChain } from './lib/llm.mjs';
+import { providerQuota } from './lib/provider-quota.mjs';
 import { signExport } from './lib/signature.mjs';
 import { SecurityReviewer } from './lib/security.mjs';
 import { WantBoard } from './lib/wants.mjs';
@@ -23,6 +24,7 @@ import { CapabilityRegistry } from './lib/capabilities.mjs';
 import { CitizenRegistry } from './lib/citizens.mjs';
 import { verifySignedCapabilityEvidence } from './lib/evaluation/capability-evidence.mjs';
 import { redact, redactError } from './lib/redact.mjs';
+import { makeCrossSessionMemory } from './lib/cross-session-memory.mjs';
 import { planProject, exportProject, buildExports, FORMATS, PLATFORMS, ASPECTS, TONE_NAMES, PACE_NAMES, FPS_VALUES } from './lib/director.mjs';
 import { TEASER_DIR, isTeaserFilename, renderTeaser } from './lib/director-teaser.mjs';
 import { route as routeModel, listAvailableModels } from './lib/routing/free-first.mjs';
@@ -206,7 +208,16 @@ async function serveStatic(req, res, pathname) {
   let info;
   try { info = await stat(filePath); } catch { info = null; }
   if (!info || !info.isFile()) return send(res, 404, 'Not Found', { 'Content-Type': 'text/plain; charset=utf-8' }, head);
-  const data = await readFile(filePath);
+  let data = await readFile(filePath);
+  // Inject the API token into index.html so the frontend can send it as a
+  // Bearer header when VILLAGE_API_TOKEN is configured. Without this, the
+  // UI breaks as soon as the server requires a token.
+  if (REQUIRE_TOKEN && extname(filePath).toLowerCase() === '.html') {
+    const tokenScript = `<script>window.__VILLAGE_API_TOKEN__="${API_TOKEN}";</script>`;
+    const html = data.toString('utf8');
+    const injected = html.includes('__VILLAGE_API_TOKEN__') ? html : html.replace('</head>', `${tokenScript}\n</head>`);
+    data = Buffer.from(injected, 'utf8');
+  }
   const type = MIME.get(extname(filePath).toLowerCase()) ?? 'application/octet-stream';
   send(res, 200, data, { 'Content-Type': type }, head);
 }
@@ -460,6 +471,7 @@ async function route(req, res, url, ctx) {
   }
   if (parts.length === 2 && parts[1] === 'providers' && method === 'GET') { sendJson(res, 200, { providers: listProviders(), default: defaultProvider() }); return true; }
   if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'health' && method === 'GET') { sendJson(res, 200, { ...(await probeAllProviders({ force: true })), breakers: providerHealth() }); return true; }
+  if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'quota' && method === 'GET') { sendJson(res, 200, providerQuota.getDashboard()); return true; }
   if (parts.length === 2 && parts[1] === 'agents' && method === 'GET') { sendJson(res, 200, { agents: publicAgents() }); return true; }
   // Creative workbench: a deterministic, offline pre-production plan.
   if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'formats' && method === 'GET') {
@@ -602,7 +614,10 @@ async function route(req, res, url, ctx) {
     if (method === 'GET') { sendJson(res, 200, { conversations: ctx.store.listConversations(user) }); return true; }
     if (method === 'POST') {
       const body = await readJson(req);
-      const c = await ctx.store.createConversation({ agentId: body.agentId ?? 'planner', title: body.title, user, provider: body.provider });
+      const csm = makeCrossSessionMemory(ctx.store, user);
+      await csm.load();
+      const context = await csm.contextSummary();
+      const c = await ctx.store.createConversation({ agentId: body.agentId ?? 'planner', title: body.title, user, provider: body.provider, context });
       sendJson(res, 201, c); return true;
     }
   }

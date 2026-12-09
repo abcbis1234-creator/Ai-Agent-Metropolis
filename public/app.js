@@ -6,14 +6,19 @@ const els = {
   title: $('conv-title'), phase: $('phase'), newBtn: $('new-conv'),
   palette: $('palette'), paletteInput: $('palette-input'), paletteList: $('palette-list'),
   townStats: $('town-stats'), godButtons: $('god-buttons'), tick: $('tick'),
+  townCanvas: $('town-canvas'), townPulse: $('town-pulse'),
   wantForm: $('want-form'), wantInput: $('want-input'), wants: $('wants'),
   timeline: $('timeline-list'), timelineCount: $('timeline-count'),
   budget: $('budget'), budgetLabel: $('budget-label'), budgetFill: $('budget-fill'),
+  quotaDashboard: $('quota-dashboard'), templates: $('templates'),
 };
 const setStatus = (t) => (els.status.textContent = t ?? '');
 
-async function api(path, opts) {
-  const res = await fetch(path, opts);
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers ?? {}) };
+  const token = typeof window !== 'undefined' && window.__VILLAGE_API_TOKEN__;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail ?? data.error ?? `HTTP ${res.status}`);
   return data;
@@ -143,6 +148,151 @@ async function loadTown() {
     }
     renderWants(wants.wants ?? []);
   } catch { /* the town panel is optional */ }
+}
+
+/* ---------- town view (visual city) ---------- */
+
+const townState = { buildings: [], agents: {} };
+const TOWN_AGENT_COLORS = {
+  planner: '#4f8cff',
+  builder: '#22c55e',
+  reviewer: '#f59e0b',
+  critic: '#ef4444',
+  archivist: '#a855f7',
+  scout: '#64748b',
+  synthesizer: '#06b6d4',
+  security: '#dc2626',
+};
+
+function initTown() {
+  const cx = els.townCanvas ? els.townCanvas.getContext('2d') : null;
+  if (!cx) return;
+  const w = els.townCanvas.width;
+  const h = els.townCanvas.height;
+  townState.buildings = [];
+  // Procedural city block: 6 buildings of varying sizes.
+  const cols = 3, rows = 2;
+  const bw = (w - 40) / cols;
+  const bh = (h - 60) / rows;
+  let id = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = 20 + c * bw + 8;
+      const y = 30 + r * bh + 8;
+      const bw2 = bw - 16;
+      const bh2 = bh - 16;
+      townState.buildings.push({
+        id: 'b' + id++,
+        x, y, w: bw2, h: bh2,
+        color: ['#1f2937','#374151','#4b5563'][ (r*cols+c) % 3 ],
+        roof: c % 2 === 0 ? '#6366f1' : '#ec4899',
+      });
+    }
+  }
+  // Place agents at random starting positions inside buildings.
+  const agentIds = Object.keys(state.agents);
+  agentIds.forEach((aid, i) => {
+    const b = townState.buildings[i % townState.buildings.length];
+    townState.agents[aid] = {
+      x: b.x + b.w * 0.3 + Math.random() * b.w * 0.4,
+      y: b.y + b.h * 0.3 + Math.random() * b.h * 0.4,
+      building: b.id,
+      targetX: b.x + b.w * 0.7,
+      targetY: b.y + b.h * 0.7,
+      color: TOWN_AGENT_COLORS[aid] || '#8a93a6',
+      label: aid,
+      status: 'idle',
+    };
+  });
+  drawTown();
+}
+
+function drawTown() {
+  const cx = els.townCanvas ? els.townCanvas.getContext('2d') : null;
+  if (!cx) return;
+  const w = els.townCanvas.width;
+  const h = els.townCanvas.height;
+  cx.clearRect(0, 0, w, h);
+  // Ground
+  cx.fillStyle = '#0b0d12';
+  cx.fillRect(0, 0, w, h);
+  cx.fillStyle = '#1f2937';
+  cx.fillRect(0, h - 8, w, 8);
+  // Buildings
+  for (const b of townState.buildings) {
+    cx.fillStyle = b.color;
+    cx.fillRect(b.x, b.y, b.w, b.h);
+    cx.fillStyle = b.roof;
+    cx.fillRect(b.x, b.y - 6, b.w, 6);
+    cx.strokeStyle = 'rgba(255,255,255,.08)';
+    cx.strokeRect(b.x, b.y, b.w, b.h);
+    cx.fillStyle = '#e6e8ee';
+    cx.font = '10px system-ui';
+    cx.fillText(b.id.replace('b','Building '), b.x + 6, b.y + 16);
+  }
+  // Agents
+  for (const [aid, a] of Object.entries(townState.agents)) {
+    // Smooth drift toward target
+    a.x += (a.targetX - a.x) * 0.05;
+    a.y += (a.targetY - a.y) * 0.05;
+    // Occasionally pick a new target inside a random building
+    if (Math.random() < 0.02) {
+      const b = townState.buildings[Math.floor(Math.random() * townState.buildings.length)];
+      a.targetX = b.x + b.w * 0.25 + Math.random() * b.w * 0.5;
+      a.targetY = b.y + b.h * 0.25 + Math.random() * b.h * 0.5;
+    }
+    cx.fillStyle = a.color;
+    cx.beginPath();
+    cx.arc(a.x, a.y, 5, 0, Math.PI * 2);
+    cx.fill();
+    cx.strokeStyle = '#fff';
+    cx.lineWidth = 1.5;
+    cx.stroke();
+    cx.fillStyle = '#e6e8ee';
+    cx.font = '9px system-ui';
+    cx.textAlign = 'center';
+    cx.fillText(a.label, a.x, a.y - 8);
+    cx.textAlign = 'start';
+  }
+  requestAnimationFrame(drawTown);
+}
+
+/* ---------- provider quota dashboard (#56) ---------- */
+
+function quotaBar(pct) {
+  const filled = Math.round(pct / 10);
+  return '█'.repeat(filled) + '░'.repeat(10 - filled);
+}
+
+function quotaColor(pct) {
+  if (pct >= 90) return '#dc2626';   // red
+  if (pct >= 70) return '#d97706';   // amber
+  if (pct >= 40) return '#ca8a04';   // yellow
+  return '#16a34a';                  // green
+}
+
+async function loadQuota() {
+  if (!els.quotaDashboard) return;
+  try {
+    const dashboard = await api('/api/providers/quota');
+    els.quotaDashboard.replaceChildren();
+    const entries = Object.values(dashboard).sort((a, b) => b.percentUsed.tpd - a.percentUsed.tpd);
+    for (const p of entries) {
+      const row = document.createElement('div');
+      row.className = 'quota-row';
+      const name = document.createElement('div'); name.className = 'quota-name'; name.textContent = p.provider;
+      const barWrap = document.createElement('div'); barWrap.className = 'quota-bar-wrap';
+      const bar = document.createElement('div'); bar.className = 'quota-bar'; bar.style.width = `${Math.min(100, p.percentUsed.tpd)}%`; bar.style.backgroundColor = quotaColor(p.percentUsed.tpd);
+      const label = document.createElement('div'); label.className = 'quota-label';
+      const remaining = p.remaining.tokens === Infinity ? '∞' : p.remaining.tokens.toLocaleString();
+      label.textContent = `${p.percentUsed.tpd}% · ${remaining} tokens left · ${p.reason}`;
+      barWrap.append(bar);
+      row.append(name, barWrap, label);
+      if (!p.canRequest) row.classList.add('quota-exhausted');
+      if (!p.healthy) row.classList.add('quota-unhealthy');
+      els.quotaDashboard.append(row);
+    }
+  } catch { /* quota panel is optional */ }
 }
 
 function renderWants(wants) {
@@ -416,6 +566,18 @@ els.wantForm?.addEventListener('submit', (e) => {
   els.wantInput.value = '';
   postWant(text);
 });
+els.templates?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button.template-btn');
+  if (!btn) return;
+  const message = btn.dataset.message;
+  if (!message) return;
+  els.input.value = message;
+  if (!state.conversationId) {
+    newConversation().catch((err) => setStatus(err.message));
+  } else {
+    setStatus('Template loaded. Press Send to run it.');
+  }
+});
 els.paletteInput.addEventListener('input', (e) => renderPaletteList(e.target.value));
 els.palette.addEventListener('click', (e) => { if (e.target === els.palette) closePalette(); });
 document.addEventListener('keydown', (e) => {
@@ -425,7 +587,7 @@ document.addEventListener('keydown', (e) => {
 
 (async function boot() {
   try {
-    await loadAgents(); await loadConversations(); await loadTown();
+    await loadAgents(); await initTown(); await loadConversations(); await loadTown(); await loadQuota();
     if (state.conversations.length > 0) await openConversation(state.conversations[0].id);
     else await newConversation();
   } catch (err) { setStatus(`Boot failed: ${err.message}`); }

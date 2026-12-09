@@ -531,3 +531,23 @@ test('memory management endpoints list, edit, export, and forget', async () => {
     assert.equal(after.memories.length, 0);
   } finally { server.close(); }
 });
+
+test('GET /api/providers/quota returns provider quota dashboard', async () => {
+  const { server, base } = await start();
+  try {
+    const res = await fetch(`${base}/api/providers/quota`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body && typeof body === 'object');
+    const keys = Object.keys(body);
+    assert.ok(keys.length > 0);
+    for (const id of keys) {
+      const p = body[id];
+      assert.ok(typeof p.provider === 'string');
+      assert.ok(typeof p.canRequest === 'boolean');
+      assert.ok(typeof p.remaining === 'object');
+      assert.ok(typeof p.usage === 'object');
+    }
+    assert.ok(body.groq, 'groq provider should be in quota dashboard');
+  } finally { server.close(); }
+});

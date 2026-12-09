@@ -243,3 +243,51 @@ test('citizen records survive store reload and remain owner-scoped', async () =>
   assert.equal(second.listCitizens({ owner: 'user-a' }).length, 1);
   assert.equal(second.listCitizens({ owner: 'user-b' }).length, 0);
 });
+
+test('assignSkill records a capability assignment on a citizen', async () => {
+  const path = await tmpPath();
+  const store = new Store(path);
+  await store.load();
+  await store.registerCitizen({
+    id: 'citizen-ada', name: 'Ada', role: 'builder', owner: 'user-a',
+    status: 'active', skills: {}, createdAt: 1, updatedAt: 1,
+  });
+
+  const assignment = await store.assignSkill('citizen-ada', 'python-basics', '1.0.0', 'python-basics', 'assigned');
+  assert.equal(assignment.version, '1.0.0');
+  assert.equal(assignment.skillId, 'python-basics');
+  assert.equal(assignment.status, 'assigned');
+  assert.ok(Number.isInteger(assignment.assignedAt));
+
+  const citizen = store.getCitizen('citizen-ada');
+  assert.deepEqual(citizen.skills['python-basics'], assignment);
+});
+
+test('assignSkill throws when citizen does not exist', async () => {
+  const path = await tmpPath();
+  const store = new Store(path);
+  await store.load();
+  await assert.rejects(
+    store.assignSkill('citizen-missing', 'python-basics', '1.0.0', 'python-basics', 'assigned'),
+    (err) => err.message === 'citizen not found'
+  );
+});
+
+test('assignSkill reassigns an existing capability with new version', async () => {
+  const path = await tmpPath();
+  const store = new Store(path);
+  await store.load();
+  await store.registerCitizen({
+    id: 'citizen-ada', name: 'Ada', role: 'builder', owner: 'user-a',
+    status: 'active', skills: {}, createdAt: 1, updatedAt: 1,
+  });
+
+  await store.assignSkill('citizen-ada', 'python-basics', '1.0.0', 'python-basics', 'assigned');
+  const reassigned = await store.assignSkill('citizen-ada', 'python-basics', '1.1.0', 'python-basics', 'competent');
+  assert.equal(reassigned.version, '1.1.0');
+  assert.equal(reassigned.status, 'competent');
+
+  const citizen = store.getCitizen('citizen-ada');
+  assert.equal(citizen.skills['python-basics'].version, '1.1.0');
+  assert.equal(citizen.skills['python-basics'].status, 'competent');
+});

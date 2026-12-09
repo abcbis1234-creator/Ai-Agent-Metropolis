@@ -1,26 +1,49 @@
+version: "3.8"
+
 services:
   agent-village:
     build: .
+    container_name: agent-village
+    restart: unless-stopped
     ports:
       - "3000:3000"
+    env_file:
+      - .env
     environment:
-      PORT: "3000"
-      LLM_PRESET: "ollama"
-      LLM_BASE_URL: "http://ollama:11434/v1"
-      LLM_MODEL: "llama3.1"
-      # Optional image generation:
-      # SD_BASE_URL: "http://stable-diffusion:7860"
+      - HOST=0.0.0.0
+      - PORT=3000
+      - NODE_ENV=production
+      - OLLAMA_BASE=http://agent-village-ollama:11434
+      - OLLAMA_MODEL=llama3.2
+      - VILLAGE_PROVIDER=ollama
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     depends_on:
-      - ollama
-    restart: unless-stopped
+      ollama:
+        condition: service_started
 
   ollama:
     image: ollama/ollama:latest
+    container_name: agent-village-ollama
+    restart: unless-stopped
     ports:
       - "11434:11434"
     volumes:
-      - ollama:/root/.ollama
-    restart: unless-stopped
+      - ./ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
 
 volumes:
+  data:
   ollama:
