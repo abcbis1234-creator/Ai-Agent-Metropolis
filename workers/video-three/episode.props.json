@@ -1,0 +1,12 @@
+{
+  "episode": {
+    "title": "Pilot Episode",
+    "characters": [
+      { "id": "char_1", "color": "#4f8cff", "face_texture": "neutral" }
+    ],
+    "scenes": [
+      { "scene_id": "shot_1", "text": "Welcome to Metropolis", "camera_move": "dolly", "duration_frames": 90 }
+    ],
+    "audioWords": []
+  }
+}
