@@ -1,18 +1,18 @@
-import { defineConfig } from '@remotion/cli';
+import type { Config } from '@remotion/cli/config';
+import NodePolyfillPlugin from 'node-polyfill-webpack-plugin';
+import webpack from 'webpack';
 
-export default defineConfig({
-  // 1080x1920 vertical for TikTok/Shorts/Reels
-  width: 1080,
-  height: 1920,
-  fps: 30,
-  // Output codec
-  codec: 'h264',
-  // Audio codec
-  audioCodec: 'aac',
-  // Image format for stills
-  imageFormat: 'jpeg',
-  // Log level
-  logLevel: 'info',
-  // Override default output location if needed
-  // overridePublicPath: '/',
-});
+// Handle node: builtin imports (e.g. node:assert) from dependencies:
+// strip the node: scheme so bare-name fallbacks (polyfills) apply.
+export const config: Config = {
+  overrideWebpackConfig: (currentConfig) => ({
+    ...currentConfig,
+    plugins: [
+      ...(currentConfig.plugins ?? []),
+      new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
+        resource.request = resource.request.replace(/^node:/, '');
+      }),
+      new NodePolyfillPlugin(),
+    ],
+  }),
+};

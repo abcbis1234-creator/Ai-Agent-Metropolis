@@ -80,7 +80,7 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT) {
   const renderStart = nowMs();
   try {
     execSync(
-      `npx remotion render src/Video.tsx "${outputPath}" --props ./episode.props.json --overwrite`,
+      `npx remotion render src/index.tsx Video "${outputPath}" --props=./episode.props.json --overwrite`,
       {
         cwd: VIDEO_DIR,
         stdio: 'inherit',
@@ -100,7 +100,7 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT) {
 export default { renderEpisode, validateEpisode };
 
 // CLI entry point.
-if (import.meta.url === process.argv[1]) {
+if (process.argv[1].endsWith('render-video.mjs')) {
   const episodePath = process.argv[2];
   const outputPath = process.argv[3] || DEFAULT_OUTPUT;
   if (!episodePath) {

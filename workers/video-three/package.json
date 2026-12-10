@@ -3,28 +3,32 @@
   "version": "1.0.0",
   "private": true,
   "description": "Three.js + Remotion rendering worker for Metropolis 3D Story Engine",
-  "main": "src/Video.tsx",
+  "main": "src/index.tsx",
   "scripts": {
-    "render": "remotion render src/Video.tsx out.mp4 --props ./episode.json",
-    "still": "remotion still src/Video.tsx out.png --frame 0",
+    "render": "remotion render src/index.tsx Video out.mp4 --props ./episode.props.json",
+    "still": "remotion still src/index.tsx Video out.png --frame 0",
     "types": "tsc --noEmit"
   },
   "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-three-fiber": "^6.0.13",
-    "three": "^0.160.0",
+    "@react-three/fiber": "^8.15.0",
     "@remotion/cli": "^4.0.0",
     "@remotion/renderer": "^4.0.0",
-    "blockrig": "^1.0.0",
-    "remotion-captioneer": "^1.0.0",
-    "msedge-tts": "^0.2.0"
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "three": "^0.160.0"
   },
   "devDependencies": {
     "@types/react": "^18.2.0",
     "@types/three": "^0.160.0",
+    "node-polyfill-webpack-plugin": "^4.1.0",
     "typescript": "^5.0.0"
   },
-  "keywords": ["remotion", "threejs", "video", "animation", "metropolis"],
+  "keywords": [
+    "remotion",
+    "threejs",
+    "video",
+    "animation",
+    "metropolis"
+  ],
   "license": "MIT"
 }
