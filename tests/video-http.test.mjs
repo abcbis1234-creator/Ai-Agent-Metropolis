@@ -27,7 +27,7 @@ test('video capabilities are exposed when the flag is on', async () => {
     const res = await fetch(`${base}/api/video/capabilities`);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.minResolution, '1920x1080');
+    assert.equal(body.minResolution, 'short side >= 1080, long side >= 1920 (landscape or portrait)');
     assert.ok(body.presets.includes('1080p60'));
     assert.equal(body.sourcing.watermarkStrip.enabled, false);
   } finally { server.close(); }

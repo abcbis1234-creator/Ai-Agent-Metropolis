@@ -266,6 +266,7 @@ test('LeaseManager renewal', async () => {
   assert.equal(renewed.renewed, true);
   assert.ok(renewed.expiry > initialExpiry);
 
+  await leaseManager.shutdown();
   await redis.close();
 });
 
@@ -303,6 +304,7 @@ test('ResourceCoordinator request/release', async () => {
   const req3 = await coordinator.request('llm', 'user2');
   assert.equal(req3.granted, true);
 
+  await coordinator.shutdown();
   await redis.close();
 });
 

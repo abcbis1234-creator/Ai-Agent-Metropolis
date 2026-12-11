@@ -41,6 +41,10 @@ node eval/run.mjs --benchmark --provider=mock --attempts=1
 |---|---|
 | pass@1 | 0.25 (1/4) |
 | pass@3 | 0.25 (3 attempts; only logic-puzzle passes, deterministically) |
+| pass^k (all attempts) | 0.25 (attempts=2, mock) |
+| pass@1 Wilson 95% CI | [0.051, 0.751] (1/4 tasks, mock) |
+| ICC (agent vs luck variance) | 1.0 (deterministic mock: within-task variance = 0) |
+| Flakiness rate (CI width > 0.4) | 1.0 at n=2 attempts — more runs required before any comparison is trustworthy |
 | Average rubric score | 0.607 |
 | Total wall time (4 runs, mock) | 48 ms |
 

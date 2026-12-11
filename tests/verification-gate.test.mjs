@@ -1,7 +1,7 @@
 // Tests for the unified VerificationGate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VerificationGate } from '../lib/verify/verification-gate.mjs';
+import { VerificationGate, makeVerificationGate } from '../lib/verify/verification-gate.mjs';
 import { AdmissibilityConfig } from '../lib/verify/admissibility.mjs';
 import { ClaimLedger } from '../lib/verify/claim-ledger.mjs';
 import { generateEnvelopeKeypair, EnvelopeVerifier } from '../lib/verify/envelope.mjs';

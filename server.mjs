@@ -712,11 +712,11 @@ async function route(req, res, url, ctx) {
   }
   if (parts.length === 2 && parts[1] === 'tools' && method === 'GET') { sendJson(res, 200, { tools: listTools(), video: VIDEO_ENABLED }); return true; }
   if (parts.length === 2 && parts[1] === 'skills' && method === 'GET') {
-    const skills = await loadSkills();
+    const skills = await loadSkills(undefined, { store: ctx.store });
     sendJson(res, 200, { skills: skills.map(publicSkill) }); return true;
   }
   if (parts.length === 3 && parts[1] === 'skills' && method === 'GET') {
-    const skill = (await loadSkills()).find((s) => s.id === parts[2] || s.name === parts[2]);
+    const skill = (await loadSkills(undefined, { store: ctx.store })).find((s) => s.id === parts[2] || s.name === parts[2]);
     if (!skill) return sendError(res, 404, 'skill not found');
     sendJson(res, 200, { ...publicSkill(skill), body: skill.body }); return true;
   }

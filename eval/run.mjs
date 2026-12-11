@@ -8,6 +8,7 @@
 
 import { runGoldenSuite, summarizeGolden, renderEvalCard } from '../lib/evaluation/golden-suite.mjs';
 import { runBenchmarkSuite, DEFAULT_BENCHMARK } from '../lib/evaluation/benchmark.mjs';
+import { recordFailure } from '../lib/evaluation/failure-corpus.mjs';
 import { exportTraceJson } from '../lib/evaluation/trace.mjs';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -38,6 +39,11 @@ for (const arg of args) {
 async function main() {
   if (benchmark) {
     const report = await runBenchmarkSuite({ suite: DEFAULT_BENCHMARK, provider, attempts });
+    try {
+      for (const r of report.results ?? []) {
+        if (!r.pass) await recordFailure({ gate: 'benchmark', taskId: r.taskId, reason: (r.reasons ?? []).join('; ') || 'benchmark failed', model: provider });
+      }
+    } catch { /* corpus recording is best-effort, never fails the eval */ }
 
     console.log(`\n# Benchmark Report — ${report.suiteId} v${report.suiteVersion}`);
     console.log(`Provider: ${report.provider} | Agent: ${report.agentId} | Attempts: ${report.attempts}`);
@@ -61,6 +67,11 @@ async function main() {
   }
 
   const { traces, outcome: ranOutcome } = await runGoldenSuite({ provider, outcome });
+  try {
+    for (const r of ranOutcome?.results ?? []) {
+      if (r && !r.pass) await recordFailure({ gate: 'golden-outcome', taskId: r.id ?? r.taskId ?? null, reason: (r.reasons ?? []).join('; ') || r.reason || 'outcome failed', model: provider });
+    }
+  } catch { /* best-effort */ }
 
   let totalCost = 0;
   for (const trace of traces) {

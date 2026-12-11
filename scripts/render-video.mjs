@@ -5,9 +5,10 @@
 // Three.js/Remotion stack lives in workers/video-three/.
 
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
-import { join, dirname, isAbsolute } from 'node:path';
+import { join, dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { validateEpisode as validateSchema } from '../lib/video/story/schema.mjs';
 import { QualityChecker } from '../lib/video/story/quality.mjs';
 import { ProductionRecord, sha256File } from '../lib/video/story/production-record.mjs';
@@ -28,8 +29,9 @@ export function validateEpisode(episode) {
 
 function probeDurationSec(absPath) {
   try {
-    const out = execSync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${absPath}"`, { encoding: 'utf8', timeout: 30_000 });
-    const n = Number(String(out).trim());
+    const out = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', absPath], { encoding: 'utf8', timeout: 30_000 });
+    if (out.status !== 0 || !out.stdout) return null;
+    const n = Number(String(out.stdout).trim());
     return Number.isFinite(n) && n > 0 ? n : null;
   } catch { return null; }
 }
@@ -56,21 +58,35 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT, { 
   }
   log(`Validation + quality gate passed (${review.summary.passed_checks}/${review.summary.total_checks} checks)`);
 
-  const absOutput = isAbsolute(outputPath) ? outputPath : join(REPO_ROOT, outputPath);
-  const propsPath = join(VIDEO_DIR, 'episode.props.json');
+  const absOutput = isAbsolute(outputPath) ? outputPath : resolve(REPO_ROOT, outputPath);
+  // Validate output stays under the repo renders/data tree to prevent path escape.
+  const outputRoot = resolve(REPO_ROOT, 'data');
+  const resolvedOutput = resolve(absOutput);
+  if (!resolvedOutput.startsWith(outputRoot + '/') && resolvedOutput !== outputRoot) {
+    throw new Error(`Output path escapes the allowed render root: ${outputPath}`);
+  }
+  // Unique per-job props file so concurrent renders cannot overwrite each other.
+  const jobId = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
+  const propsPath = join(VIDEO_DIR, `episode.${jobId}.props.json`);
   await writeFile(propsPath, JSON.stringify({ episode }, null, 2));
   log(`Wrote Remotion props to ${propsPath}`);
-  await mkdir(dirname(absOutput), { recursive: true });
+  await mkdir(dirname(resolvedOutput), { recursive: true });
 
   log('Starting Remotion render (this may take a while)...');
   const renderStart = Date.now();
   try {
-    execSync(
-      `npx remotion render src/index.tsx Video "${absOutput}" --props=./episode.props.json --overwrite --gl=angle`,
+    const result = spawnSync(
+      'npx',
+      ['remotion', 'render', 'src/index.tsx', 'Video', resolvedOutput, `--props=./${jobId}.props.json`, '--overwrite', '--gl=angle'],
       { cwd: VIDEO_DIR, stdio: 'inherit', timeout: 600_000, env: { ...process.env, NODE_ENV: 'production' } },
     );
-  } catch (e) {
-    throw new Error(`Remotion render failed: ${e.message}`);
+    if (result.status !== 0) {
+      throw new Error(`Remotion render exited with code ${result.status}`);
+    }
+  } finally {
+    // Clean up the per-job props file regardless of outcome.
+    try { await writeFile(propsPath, ''); } catch { /* best effort */ }
+    try { await rm(propsPath); } catch { /* best effort */ }
   }
   const renderMs = Date.now() - renderStart;
 

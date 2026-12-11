@@ -50,14 +50,37 @@ Maps the deep-research audit (pinned to an older main) to fixes on this branch.
   factual-only failures stream with an unverified note.
 - MIT LICENSE added; README title unified to Agent Metropolis.
 
+## Resolved since the audit (second pass)
+
+- SQL backups: rotate `.bak -> .bak.1 -> .bak.2` per save; SQLite writes are
+  single BEGIN IMMEDIATE transactions; migration backups checkpoint WAL first.
+- Save-failure DLQ: failed snapshots are recorded (capped 100) and logged
+  loudly instead of vanishing. Retention pruning is opt-in via
+  `VILLAGE_RETENTION_RUNS`.
+- Rug-pull detection: gate hashes each tool definition on first use; changed
+  definitions deny until re-approved. Skill files hash-checked at load;
+  changed SKILL.md files are quarantined.
+- Per-citizen/tool rate limiting in the gate (`VILLAGE_TOOL_RATE_PER_MIN`).
+- Kill switch: `POST /api/admin/kill-switch` aborts all runs + revokes all
+  capability tokens; API returns 503 until reset.
+- Hard claim gate: reviewer output buffered; arithmetic/security/code
+  failures block with an explicit abstention; factual failures stream with
+  an unverified note.
+- DAG concurrency: topoLevels execute concurrently per level in the standard
+  chat path (sequential only when topology analysis says so).
+- Reliability stats: pass^k, Wilson CIs, ICC, flakiness rate, variance
+  decomposition in benchmark reports; failure corpus taxonomy records every
+  gate rejection with its reason category.
+- OTel v1.42 span names (invoke_agent / invoke_workflow / plan /
+  execute_tool) with content capture OFF by default and redaction when on.
+
 ## Known remaining gaps (honest)
 
-- Auth is still a single shared-secret trust root plus password accounts —
-  no SSO/OAuth or per-user roles beyond account identity.
-- Factual claims are flagged, not hard-blocked (by design: memory absence is
-  common and abstaining on every factual sentence would break legitimate
-  answers; mechanical claims are hard-blocked).
-- Real-provider benchmark numbers (pass@1 / cost per success / time-to-PQC)
-  still require a locally configured API key in `.env` — never commit keys.
-- Remotion MP4 rendering works via the DOM scene; a true Three.js scene
-  behind `<Canvas>` remains future work (bundler `node:`-scheme issues).
+- SSO/OAuth: password accounts + shared-token fallback exist; no external IdP.
+- Factual claims flag rather than hard-block (by design — memory absence is
+  common; mechanical claims hard-block).
+- Whisper word-timing, Blender asset pipeline, and vision semantic gate are
+  not implemented; planner timings + frame checks carry the pilot today.
+- Duplicate verification stacks (`lib/verification/` vs `lib/verify/`) —
+  both tested and green; consolidation still owed.
+- Real-provider benchmark numbers require a locally configured key in `.env`.
