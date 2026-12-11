@@ -1,27 +1,35 @@
 import { useVideoConfig, useCurrentFrame, AbsoluteFill, Sequence } from 'remotion';
 import { Scene } from './Scene';
 
-type VideoProps = {
-  episode: any;
-};
+type VideoProps = { episode: any };
 
 export function Video({ episode }: VideoProps) {
   const { width, height, fps, durationInFrames } = useVideoConfig();
   const frame = useCurrentFrame();
+  const t = frame / fps;
+  const caps = Array.isArray(episode?.captions) ? episode.captions : [];
+  const idx = caps.findIndex((c) => t >= c.start_time && t < c.end_time);
+  const window = idx >= 0 ? caps.slice(Math.max(0, idx - 1), idx + 3) : [];
 
   return (
     <div style={{ width, height, background: '#0b0d12', position: 'relative', overflow: 'hidden' }}>
       <AbsoluteFill>
-        <Sequence
-          style={{ width, height }}
-          framesInSequence={durationInFrames}
-          fps={fps}
-          width={width}
-          height={height}
-        >
+        <Sequence style={{ width, height }} framesInSequence={durationInFrames} fps={fps} width={width} height={height}>
           <Scene episode={episode} frame={frame} durationFrames={durationInFrames} />
         </Sequence>
       </AbsoluteFill>
+      {idx >= 0 && (
+        <div style={{ position: 'absolute', left: '6%', right: '6%', bottom: '16%', display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap', fontFamily: 'system-ui, sans-serif' }}>
+          {window.map((c, wi) => {
+            const isActive = wi === Math.min(1, idx) || (idx === 0 && wi === 0);
+            return (
+              <span key={`${c.start_time}-${wi}`} style={{ background: isActive ? '#4f8cff' : 'rgba(15,23,42,0.82)', color: '#ffffff', fontSize: isActive ? 46 : 34, fontWeight: 800, padding: '4px 12px', borderRadius: 10, transform: isActive ? 'scale(1.12)' : 'scale(1)' }}>
+                {c.word}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
