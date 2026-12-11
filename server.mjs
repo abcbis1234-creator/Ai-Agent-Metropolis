@@ -149,8 +149,20 @@ function rateLimited(ip) {
 }
 setInterval(() => { const now = Date.now(); for (const [ip, b] of buckets) if (now - b.start > RATE_WINDOW_MS) buckets.delete(ip); }, RATE_WINDOW_MS).unref();
 
-function checkToken(req) {
+function sessionOf(req, ctx) {
+  const raw = String(req.headers.cookie ?? '');
+  const m = raw.match(/(?:^|;\s*)village_session=([^;]+)/);
+  const sid = m?.[1];
+  if (!sid || !ctx?.sessions) return null;
+  const session = ctx.sessions.get(sid);
+  if (!session) return null;
+  if (Date.now() > session.createdAt + 24 * 60 * 60 * 1000) { ctx.sessions.delete(sid); return null; }
+  return session;
+}
+
+function checkToken(req, _url, ctx) {
   if (!REQUIRE_TOKEN) return true;
+  if (sessionOf(req, ctx)) return true;
   // Header-only: a `?token=` fallback leaks the credential into access logs,
   // browser history, Referer headers, and any proxy in between.
   const hdr = req.headers['authorization'];
@@ -159,7 +171,7 @@ function checkToken(req) {
   const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-const userOf = (req) => String(req.headers['x-village-user'] ?? 'anon');
+const userOf = (req, ctx) => sessionOf(req, ctx)?.user ?? String(req.headers['x-village-user'] ?? 'anon');
 const ownerOf = (record) => record?.user ?? 'anon';
 
 // Look up a run and enforce ownership in one place. Run IDs are unguessable,
@@ -304,7 +316,7 @@ export async function createApp({ store, metrics } = {}) {
   const _god = new GodMode(_store);
   const _chronicle = new Chronicle(_store);
   const _town = new Town(_store);
-  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map() };
+  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map(), sessions: new Map() };
 
   const _org = buildOrg({ departments: ORG_CONFIG });
   const _king = new King({ budgetMaxUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 5) });
@@ -362,7 +374,7 @@ export async function createApp({ store, metrics } = {}) {
         return sendError(res, 503, 'too many active runs', 'retry shortly', head);
       }
       if (url.pathname.startsWith('/api/') && rateLimited(ip)) return sendError(res, 429, 'Too Many Requests', 'slow down', head);
-      if (url.pathname.startsWith('/api/') && !checkToken(req)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/login' && !checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
       const handled = await route(req, res, url, ctx);
       // route() returns false only for non-API paths. Any other value means the
       // response was already written, including `return sendJson(...)` helpers
@@ -387,7 +399,7 @@ export async function createApp({ store, metrics } = {}) {
 async function route(req, res, url, ctx) {
   const method = req.method;
   const parts = url.pathname.split('/').filter(Boolean);
-  const user = userOf(req);
+  const user = userOf(req, ctx);
 
   // Protocol endpoints (A2A / AG-UI / agent card) are served outside /api.
   if (url.pathname === '/.well-known/agent-card.json' && method === 'GET') {
@@ -397,15 +409,53 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (url.pathname === '/a2a' && method === 'POST') {
-    if (!checkToken(req, url)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
+    if (!checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
     await handleA2A(req, res, ctx, user); return true;
   }
   if (url.pathname === '/ag-ui/run' && method === 'POST') {
-    if (!checkToken(req, url)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
+    if (!checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
     await handleAgUi(req, res, ctx, user); return true;
   }
 
   if (parts[0] !== 'api') return false;
+
+  // Auth sessions: exchange the API token for an HttpOnly session cookie so
+  // browser clients authenticate without exposing the token to JS-readable storage.
+  if (url.pathname === '/api/auth/login' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    if (!REQUIRE_TOKEN) { sendJson(res, 200, { ok: true, authenticated: false }); return true; }
+    const given = String(body?.token ?? '');
+    const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
+    if (!(a.length === b.length && timingSafeEqual(a, b))) { sendError(res, 401, 'Unauthorized', 'invalid token', false); return true; }
+    const sid = crypto.randomUUID();
+    const sessionUser = String(body?.user ?? 'anon');
+    ctx.sessions.set(sid, { user: sessionUser, createdAt: Date.now() });
+    const secure = String(req.headers['x-forwarded-proto'] ?? '').startsWith('https') ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `village_session=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400${secure}`);
+    sendJson(res, 200, { ok: true, authenticated: true, user: sessionUser });
+    return true;
+  }
+  if (url.pathname === '/api/auth/logout' && method === 'POST') {
+    const sid = String(req.headers.cookie ?? '').match(/(?:^|;\s*)village_session=([^;]+)/)?.[1];
+    if (sid) ctx.sessions.delete(sid);
+    res.setHeader('Set-Cookie', 'village_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // Approval handoff for guarded tools: the running orchestrator polls the
+  // store for approval:<runId>:<tool> after emitting approval_required.
+  if (parts[1] === 'runs' && parts[3] === 'approve' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    const { error } = ownedRun(ctx, parts[2], user);
+    if (error) { sendError(res, error[0], error[1], undefined, false); return true; }
+    const tool = String(body?.tool ?? '');
+    if (!tool) { sendError(res, 422, 'tool required', undefined, false); return true; }
+    const { approveToolCall } = await import('./lib/orchestrator.mjs');
+    await approveToolCall(ctx.store, parts[2], tool);
+    sendJson(res, 200, { ok: true, runId: parts[2], tool });
+    return true;
+  }
 
   // Namespace middleware for multi-tenancy (when runtime is enabled)
   if (ctx.namespaceManager) {

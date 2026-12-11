@@ -1,6 +1,6 @@
-# Agent Village
+# Agent Metropolis
 
-A multi-agent orchestrator — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
+A multi-agent orchestrator (Agent Village runtime) — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
 
 ## Quick Start
 
