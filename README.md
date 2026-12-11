@@ -313,6 +313,8 @@ every declared expectation. See
 - `POST /api/capabilities` — propose a candidate capability; approval is reserved for the trusted evaluation path
 - `POST /api/conversations/:id/fork` — fork a conversation
 - `GET/POST /api/knowledge` / `POST /api/feedback`
+- `GET /api/review-council` — Customer Intelligence panel definition (4 simulated customers, 6 read-only reviewers, 7 core tasks)
+- `POST /api/review-council/run` — run the deterministic offline council probe; returns prioritised, evidence-backed findings
 - `GET /api/director/formats` — Director presets and export formats
 - `POST /api/director/plan` — brief → storyboard, timeline, captions, exports
 - `POST /api/director/export` — reflow an edited plan → download descriptor
@@ -350,6 +352,19 @@ every declared expectation. See
 - `npm run lc:citizen` / `lc:score` / `lc:finalize` / `lc:verdict` / `lc:verify` — Living City pipeline
 - `npm run verdict:ledger` / `verdict:citizen` — Living City acceptance suites
 - `npm run verify` — lint + tests + catalog + both evals + Eval Card + evaluator audit
+
+## Review Council (Customer Intelligence)
+
+`lib/review-council.mjs` implements the simulated-customer + independent-reviewer system described in [docs/METROPOLIS_REVIEW_COUNCIL.md](docs/METROPOLIS_REVIEW_COUNCIL.md). Central rule: **No criticism without evidence. No improvement without verification. No success claim without measurement.** Findings without evidence are rejected by `validateFinding()`; synthesis dedupes and prioritises by severity × confidence; improvement is only claimed from a measured task-completion delta (`measureImprovement`).
+
+```bash
+npm run council        # prioritised markdown report (deterministic, offline)
+npm run council:json   # same, as JSON
+```
+
+The default probe checks real artifacts (README Quick Start, npm scripts, citizen/security modules, tests, routes) — it reports only what it observed. Inject a `runTask(customer, task, ctx)` runner into `ReviewCouncil` to drive the panel with live LLM customers. Reviewers are read-only: they propose findings, never merge code or approve their own fixes. Simulated feedback is not proof of market demand; real users must validate findings.
+
+Related upgrades: signed capability tokens (`lib/security.mjs`, HMAC `v1.` tokens with scope/resource/expiry; set `VILLAGE_CAPABILITY_SECRET` in production), OpenRouter as a free-tier provider (`OPENROUTER_API_KEY`), epistemic dependency walks with `POTENTIALLY_STALE` planner warnings (`lib/archivist.mjs`), AdaMAST trace diagnosis emitted as `trace_diagnosis` events with verbatim evidence (`lib/orchestrator.mjs`), and ephemeral git worktrees (`lib/worktree.mjs` — `agent-run/<runId>` branches; squash-merge requires a named verifier attestation).
 
 ## Upgrade backlog
 

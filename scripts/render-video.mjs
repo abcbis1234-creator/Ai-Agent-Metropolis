@@ -66,7 +66,7 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT, { 
   const renderStart = Date.now();
   try {
     execSync(
-      `npx remotion render src/index.tsx Video "${absOutput}" --props=./episode.props.json --overwrite`,
+      `npx remotion render src/index.tsx Video "${absOutput}" --props=./episode.props.json --overwrite --gl=angle`,
       { cwd: VIDEO_DIR, stdio: 'inherit', timeout: 600_000, env: { ...process.env, NODE_ENV: 'production' } },
     );
   } catch (e) {

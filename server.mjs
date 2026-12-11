@@ -319,7 +319,7 @@ export async function createApp({ store, metrics } = {}) {
   const _god = new GodMode(_store);
   const _chronicle = new Chronicle(_store);
   const _town = new Town(_store);
-  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map(), sessions: new Map() };
+  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map(), sessions: new Map(), killSwitch: false };
 
   const _org = buildOrg({ departments: ORG_CONFIG });
   const _king = new King({ budgetMaxUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 5) });
@@ -378,6 +378,7 @@ export async function createApp({ store, metrics } = {}) {
       }
       if (url.pathname.startsWith('/api/') && rateLimited(ip)) return sendError(res, 429, 'Too Many Requests', 'slow down', head);
       if (url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/login' && url.pathname !== '/api/auth/register' && !checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (ctx.killSwitch && url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/admin/')) return sendError(res, 503, 'service suspended (kill switch active)', 'contact administrator', head);
       const handled = await route(req, res, url, ctx);
       // route() returns false only for non-API paths. Any other value means the
       // response was already written, including `return sendJson(...)` helpers
@@ -411,6 +412,28 @@ async function route(req, res, url, ctx) {
     sendJson(res, 200, agentCard({ baseUrl: `${proto}://${host}`, videoEnabled: VIDEO_ENABLED }));
     return true;
   }
+  if (url.pathname === '/health/protocols' && method === 'GET') {
+    const storeHealth = await ctx.store.ping().catch((e) => ({ ok: false, error: e.message }));
+    sendJson(res, 200, {
+      ok: storeHealth.ok,
+      store: storeHealth,
+      killSwitch: Boolean(ctx.killSwitch),
+      protocols: { a2a: '1.0', mcp: '2024-11-05', agui: '1.0' },
+      adapters: { a2a: true, mcp: true, agui: true },
+    });
+    return true;
+  }
+  if (url.pathname === '/ai-catalog.json' && method === 'GET') {
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http');
+    const host = req.headers.host ?? `127.0.0.1:${PORT}`;
+    const card = agentCard({ baseUrl: `${proto}://${host}`, videoEnabled: VIDEO_ENABLED });
+    sendJson(res, 200, {
+      catalogVersion: 'ard-1.0',
+      ...card,
+      trust: { signedEvidence: true, verificationCertificates: 'pbp/v1', protocols: { a2a: '1.0', mcp: '2024-11-05', agui: '1.0' } },
+    });
+    return true;
+  }
   if (url.pathname === '/a2a' && method === 'POST') {
     if (!checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
     await handleA2A(req, res, ctx, user); return true;
@@ -421,6 +444,22 @@ async function route(req, res, url, ctx) {
   }
 
   if (parts[0] !== 'api') return false;
+
+  // Kill switch (admin-only via the API token gate above): abort every active
+  // run and revoke all capability tokens. Reset re-enables the API.
+  if (url.pathname === '/api/admin/kill-switch' && method === 'POST') {
+    ctx.killSwitch = true;
+    let abortedRuns = 0;
+    for (const ac of ctx.aborts.values()) { try { ac.abort(); abortedRuns++; } catch { /* already settled */ } }
+    const revokedCapabilities = ctx.security?.revokeAllCapabilities?.() ?? 0;
+    sendJson(res, 200, { ok: true, killed: true, abortedRuns, revokedCapabilities });
+    return true;
+  }
+  if (url.pathname === '/api/admin/kill-switch/reset' && method === 'POST') {
+    ctx.killSwitch = false;
+    sendJson(res, 200, { ok: true, killed: false });
+    return true;
+  }
 
   // Auth: per-user accounts (scrypt-hashed passwords) plus the legacy shared
   // API token. Login issues an HttpOnly session cookie so browser clients
@@ -1264,6 +1303,8 @@ async function handleA2A(req, res, ctx, user) {
   const method = body?.method;
   const ok = (result) => sendJson(res, 200, { jsonrpc: '2.0', id, result });
   const fail = (code, message) => sendJson(res, 200, { jsonrpc: '2.0', id, error: { code, message } });
+  const requestedVersion = body?.params?.version;
+  if (requestedVersion && requestedVersion !== '1.0') return fail(-32602, `unsupported protocol version: ${requestedVersion} (server supports A2A 1.0)`);
 
   if (method === 'tasks/get') {
     const run = ctx.store.getRun(body?.params?.id);

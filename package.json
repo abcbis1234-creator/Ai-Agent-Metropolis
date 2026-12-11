@@ -35,7 +35,9 @@
         "score:selftest": "node scripts/score-selftest.mjs",
         "genesis:foundry": "node scripts/genesis-foundry.mjs",
         "check:boundaries": "node scripts/check-boundaries.mjs",
-        "smoke-test": "node scripts/smoke-test.mjs"
+        "smoke-test": "node scripts/smoke-test.mjs",
+        "council": "node scripts/review-council.mjs",
+        "council:json": "node scripts/review-council.mjs --json"
     },
     "dependencies": {
         "msedge-tts": "^2.1.1"

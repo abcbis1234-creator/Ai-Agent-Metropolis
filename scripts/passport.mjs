@@ -59,7 +59,13 @@ async function main() {
     const passport = JSON.parse(await readFile(target, 'utf8'));
     const pubPath = flag('--pub');
     const pubPem = pubPath ? await readFile(pubPath, 'utf8') : null;
-    const report = verifyPassport(passport, pubPem);
+    const revokedPath = flag('--revoked');
+    let revokedIds = null;
+    if (revokedPath) {
+      const raw = await readFile(revokedPath, 'utf8').catch(() => '');
+      revokedIds = new Set(raw.split('\n').map((l) => l.trim()).filter(Boolean));
+    }
+    const report = verifyPassport(passport, pubPem, { revokedIds });
     const mark = (p) => (p ? '✓' : '✗');
     const a = report.assurance;
     console.log(`Proofbound verification — run ${passport.runId ?? '?'}`);
