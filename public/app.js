@@ -8,6 +8,7 @@ const els = {
   townStats: $('town-stats'), godButtons: $('god-buttons'), tick: $('tick'),
   townCanvas: $('town-canvas'), townPulse: $('town-pulse'),
   wantForm: $('want-form'), wantInput: $('want-input'), wants: $('wants'),
+  loginForm: $('login-form'), loginUser: $('login-user'), loginPass: $('login-pass'),
   timeline: $('timeline-list'), timelineCount: $('timeline-count'),
   budget: $('budget'), budgetLabel: $('budget-label'), budgetFill: $('budget-fill'),
   quotaDashboard: $('quota-dashboard'), templates: $('templates'),
@@ -565,6 +566,23 @@ els.wantForm?.addEventListener('submit', (e) => {
   if (!text) return;
   els.wantInput.value = '';
   postWant(text);
+});
+els.loginForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = els.loginUser?.value.trim() ?? '';
+  const password = els.loginPass?.value ?? '';
+  if (!username || !password) return;
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail ?? data.error ?? `HTTP ${res.status}`);
+    setStatus(`Logged in as ${data.user ?? username}`);
+    if (els.loginPass) els.loginPass.value = '';
+    await loadConversations().catch(() => {});
+  } catch (err) { setStatus(err.message); }
 });
 els.templates?.addEventListener('click', (e) => {
   const btn = e.target.closest('button.template-btn');

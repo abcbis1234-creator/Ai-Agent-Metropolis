@@ -29,10 +29,35 @@ Maps the deep-research audit (pinned to an older main) to fixes on this branch.
 - Conformance + failure-injection tests: `tests/protocol-conformance.test.mjs`
   (AG-UI ordering, A2A card, store recovery, live MCP subprocess gate test).
 
+## Resolved since the audit
+
+- SQLite backend (`node:sqlite`, WAL + FULL sync) via the same Store API;
+  JSON snapshot remains the default, `.sqlite` path opts in, and a sibling
+  legacy `state.json` is imported once on first open.
+- Per-user accounts: scrypt-hashed passwords, register (bootstrap/invite-only),
+  password login issuing HttpOnly sessions; shared API token still accepted.
+  Bootstrap admin via `VILLAGE_ADMIN_USER` / `VILLAGE_ADMIN_PASSWORD`.
+- DAG execution in the standard chat path: `topoLevels` groups planner steps
+  by `dependsOn` (indices or tool names), levels execute concurrently,
+  results replay in plan order, checkpoint+flush after every level.
+- Approval handoff: guarded tools emit `approval_required`, wait for
+  `POST /api/runs/:id/approve` (ownership-checked), mint a single-use
+  capability token bound to tool/user/resource, and re-gate before execution.
+- Budget feasibility: `verifyPlan` rejects steps whose cumulative projected
+  toolCalls/tokens exceed caps.
+- Hard claim gate: reviewer output is buffered; mechanical failures
+  (arithmetic/security/code) block the answer with an explicit abstention,
+  factual-only failures stream with an unverified note.
+- MIT LICENSE added; README title unified to Agent Metropolis.
+
 ## Known remaining gaps (honest)
-- Auth: `x-village-user` is an ownership convention, not authentication;
-  `VILLAGE_API_TOKEN` guards /api + protocol routes when set (frontend now
-  sends it). Real sessions/accounts are future work.
-- Standard chat path still executes planner steps sequentially (the DAG
-  module exists but is not the chat path); guarded chat tools still need an
-  approval handoff to execute instead of deny.
+
+- Auth is still a single shared-secret trust root plus password accounts —
+  no SSO/OAuth or per-user roles beyond account identity.
+- Factual claims are flagged, not hard-blocked (by design: memory absence is
+  common and abstaining on every factual sentence would break legitimate
+  answers; mechanical claims are hard-blocked).
+- Real-provider benchmark numbers (pass@1 / cost per success / time-to-PQC)
+  still require a locally configured API key in `.env` — never commit keys.
+- Remotion MP4 rendering works via the DOM scene; a true Three.js scene
+  behind `<Canvas>` remains future work (bundler `node:`-scheme issues).

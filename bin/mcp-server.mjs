@@ -8,7 +8,7 @@
 //
 // Usage: node bin/mcp-server.mjs            (VILLAGE_VIDEO=1 to include video tools)
 import { createInterface } from 'node:readline';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../lib/store.mjs';
 import { Archivist } from '../lib/archivist.mjs';
@@ -18,7 +18,7 @@ import { SecurityReviewer, VERDICTS } from '../lib/security.mjs';
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 const SERVER_INFO = { name: 'agent-village', version: '3.1.0' };
 
-const store = new Store(join(HERE, 'data', 'state.json'));
+const store = new Store(process.env.VILLAGE_STATE_PATH ? resolve(process.env.VILLAGE_STATE_PATH) : join(HERE, 'data', 'state.sqlite'));
 await store.load();
 const security = new SecurityReviewer({ store });
 const memory = new Archivist(store);

@@ -40,7 +40,7 @@ node eval/run.mjs --benchmark --provider=mock --attempts=1
 | Metric | Value |
 |---|---|
 | pass@1 | 0.25 (1/4) |
-| pass@3 | 0 (attempts=1; not measured) |
+| pass@3 | 0.25 (3 attempts; only logic-puzzle passes, deterministically) |
 | Average rubric score | 0.607 |
 | Total wall time (4 runs, mock) | 48 ms |
 

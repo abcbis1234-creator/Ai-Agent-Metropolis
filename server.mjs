@@ -52,7 +52,9 @@ const RUNTIME_ENABLED = process.env.VILLAGE_RUNTIME === '1' || process.env.VILLA
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = resolve(join(HERE, 'public'));
-const DATA_FILE = resolve(join(HERE, 'data', 'state.json'));
+const DATA_FILE = process.env.VILLAGE_STATE_PATH
+  ? resolve(process.env.VILLAGE_STATE_PATH)
+  : resolve(join(HERE, 'data', 'state.sqlite'));
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_BODY = 64 * 1024;
@@ -374,7 +376,7 @@ export async function createApp({ store, metrics } = {}) {
         return sendError(res, 503, 'too many active runs', 'retry shortly', head);
       }
       if (url.pathname.startsWith('/api/') && rateLimited(ip)) return sendError(res, 429, 'Too Many Requests', 'slow down', head);
-      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/login' && !checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/login' && url.pathname !== '/api/auth/register' && !checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
       const handled = await route(req, res, url, ctx);
       // route() returns false only for non-API paths. Any other value means the
       // response was already written, including `return sendJson(...)` helpers
@@ -419,20 +421,46 @@ async function route(req, res, url, ctx) {
 
   if (parts[0] !== 'api') return false;
 
-  // Auth sessions: exchange the API token for an HttpOnly session cookie so
-  // browser clients authenticate without exposing the token to JS-readable storage.
+  // Auth: per-user accounts (scrypt-hashed passwords) plus the legacy shared
+  // API token. Login issues an HttpOnly session cookie so browser clients
+  // authenticate without exposing credentials to JS-readable storage.
+  // Registration is bootstrap-only (first user) unless explicitly enabled.
+  if (url.pathname === '/api/auth/register' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    const username = String(body?.username ?? '').trim();
+    const password = String(body?.password ?? '');
+    const usersExist = Object.keys(ctx.store.data.users ?? {}).length > 0;
+    const allowed = !usersExist || process.env.VILLAGE_ALLOW_REGISTRATION === '1';
+    if (!allowed) { sendError(res, 403, 'Forbidden', 'registration is invite-only (set VILLAGE_ALLOW_REGISTRATION=1)', false); return true; }
+    if (!username || password.length < 8) { sendError(res, 422, 'username and password (>=8 chars) required', undefined, false); return true; }
+    try {
+      const user = await ctx.store.createUser(username, password);
+      sendJson(res, 201, { ok: true, user: user.username });
+    } catch (e) { sendError(res, 409, e.message, undefined, false); }
+    return true;
+  }
   if (url.pathname === '/api/auth/login' && method === 'POST') {
     const body = await readJson(req).catch(() => ({}));
+    const issueSession = (sessionUser, via) => {
+      const sid = crypto.randomUUID();
+      ctx.sessions.set(sid, { user: sessionUser, via, createdAt: Date.now() });
+      const secure = String(req.headers['x-forwarded-proto'] ?? '').startsWith('https') ? '; Secure' : '';
+      res.setHeader('Set-Cookie', `village_session=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400${secure}`);
+      sendJson(res, 200, { ok: true, authenticated: true, user: sessionUser });
+    };
+    if (body?.username && body?.password) {
+      if (ctx.store.verifyUserPassword(String(body.username), String(body.password))) {
+        issueSession(String(body.username), 'password');
+      } else {
+        sendError(res, 401, 'Unauthorized', 'invalid credentials', false);
+      }
+      return true;
+    }
     if (!REQUIRE_TOKEN) { sendJson(res, 200, { ok: true, authenticated: false }); return true; }
     const given = String(body?.token ?? '');
     const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
     if (!(a.length === b.length && timingSafeEqual(a, b))) { sendError(res, 401, 'Unauthorized', 'invalid token', false); return true; }
-    const sid = crypto.randomUUID();
-    const sessionUser = String(body?.user ?? 'anon');
-    ctx.sessions.set(sid, { user: sessionUser, createdAt: Date.now() });
-    const secure = String(req.headers['x-forwarded-proto'] ?? '').startsWith('https') ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `village_session=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400${secure}`);
-    sendJson(res, 200, { ok: true, authenticated: true, user: sessionUser });
+    issueSession(String(body?.user ?? 'anon'), 'token');
     return true;
   }
   if (url.pathname === '/api/auth/logout' && method === 'POST') {
@@ -1428,6 +1456,10 @@ if (isMain) {
     if (e.code !== 'STORE_CORRUPT') throw e;
     console.error(`[server] ${e.message}; starting with a fresh store`);
     await store.save();
+  }
+  // Bootstrap admin account from env (idempotent; password never logged).
+  if (process.env.VILLAGE_ADMIN_USER && process.env.VILLAGE_ADMIN_PASSWORD) {
+    await store.ensureUser(process.env.VILLAGE_ADMIN_USER, process.env.VILLAGE_ADMIN_PASSWORD).catch(() => {});
   }
   // Crash detection (DUR-031): nothing can still be running in a fresh process,
   // so any run left as `running` is interrupted. Mark it honestly instead of

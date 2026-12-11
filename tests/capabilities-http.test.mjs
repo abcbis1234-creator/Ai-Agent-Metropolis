@@ -10,7 +10,7 @@ async function start() {
   const dir = await mkdtemp(join(tmpdir(), 'genesis-http-'));
   const store = new Store(join(dir, 'state.json'));
   await store.load();
-  const { server } = createApp({ store });
+  const { server } = await createApp({ store });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { server, base: `http://127.0.0.1:${server.address().port}` };
 }
