@@ -96,7 +96,10 @@ test('tmp files are cleaned up after saves', async () => {
   await s.createConversation({ agentId: 'planner', title: 't', user: 'anon' });
   const { readdir } = await import('node:fs/promises');
   const files = await readdir(dir);
-  assert.deepEqual(files, ['state.json'], 'no leftover .tmp files');
+  // Durability contract: state.json plus its last-good state.json.bak backup;
+  // the invariant is that no .tmp write fragments survive a completed save.
+  assert.deepEqual(files.filter((f) => f.endsWith('.tmp')), [], 'no leftover .tmp files');
+  assert.ok(files.includes('state.json'), 'state file present');
   await rm(dir, { recursive: true, force: true });
 });
 

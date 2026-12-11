@@ -1155,8 +1155,11 @@ function partsText(parts) {
   return parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('\n').trim();
 }
 
-async function newRun(ctx, user, title) {
-  const conversation = await ctx.store.createConversation({ agentId: 'village', title, user });
+async function newRun(ctx, user, title, conversationId) {
+  const existing = conversationId ? ctx.store.getConversation(conversationId) : null;
+  const conversation = existing && (existing.user ?? 'anon') === user
+    ? existing
+    : await ctx.store.createConversation({ agentId: 'village', title, user });
   const run = ctx.store.createRun({ conversationId: conversation.id, provider: defaultProvider(), user });
   return { conversation, run };
 }
@@ -1186,7 +1189,7 @@ async function handleA2A(req, res, ctx, user) {
   const message = partsText(body?.params?.message?.parts);
   if (!message) return fail(-32602, 'message.parts[].text required');
 
-  const { conversation, run } = await newRun(ctx, user, 'a2a');
+  const { conversation, run } = await newRun(ctx, user, 'a2a', body?.params?.message?.contextId);
   const ac = new AbortController();
   ctx.aborts.set(run.id, ac);
 
@@ -1248,15 +1251,16 @@ async function handleAgUi(req, res, ctx, user) {
 
   send(runStarted(run.id, threadId));
   let messageId = `msg-${run.id}`;
+  const agState = {};
   try {
     for await (const evt of orchestrate({ message, provider: defaultProvider(), user, store: ctx.store, conversationId: conversation.id, runId: run.id, signal: ac.signal })) {
-      for (const e of toAgUiEvents(evt, { messageId })) send(e);
+      for (const e of toAgUiEvents(evt, { messageId, runId: run.id, threadId, state: agState })) send(e);
     }
     await ctx.store.finishRun(run.id, { status: 'ok' });
     send(runFinished(run.id, threadId));
   } catch (e) {
     await ctx.store.finishRun(run.id, { status: 'error', error: e.message });
-    send(runError(e.message));
+    send(runError(e.message, run.id, threadId));
   } finally {
     ctx.aborts.delete(run.id);
     try { res.end(); } catch { /* closed */ }
