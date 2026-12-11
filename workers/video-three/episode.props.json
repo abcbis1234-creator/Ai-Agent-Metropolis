@@ -1,12 +1,41 @@
 {
   "episode": {
-    "title": "Pilot Episode",
+    "title": "Pilot Episode 001",
+    "audio_script": "Welcome to Metropolis. A new story begins on the streets of the city.",
     "characters": [
-      { "id": "char_1", "color": "#4f8cff", "face_texture": "neutral" }
+      {
+        "id": "char_1",
+        "color": "#4f8cff",
+        "face_texture": "neutral"
+      }
     ],
     "scenes": [
-      { "scene_id": "shot_1", "text": "Welcome to Metropolis", "camera_move": "dolly", "duration_frames": 90 }
+      {
+        "scene_id": "shot_1",
+        "text": "Welcome to Metropolis.",
+        "camera_move": "dolly",
+        "character_expression": "neutral",
+        "character_id": "char_1",
+        "duration_frames": 90,
+        "start_frame": 0
+      }
     ],
-    "audioWords": []
+    "captions": [
+      {
+        "word": "Welcome",
+        "start_time": 0,
+        "end_time": 1
+      },
+      {
+        "word": "to",
+        "start_time": 1,
+        "end_time": 1.5
+      },
+      {
+        "word": "Metropolis",
+        "start_time": 1.5,
+        "end_time": 3
+      }
+    ]
   }
 }
