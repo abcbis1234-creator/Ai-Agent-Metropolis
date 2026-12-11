@@ -1,4 +1,5 @@
 import { useVideoConfig, useCurrentFrame, AbsoluteFill, Sequence } from 'remotion';
+import { ThreeCanvas } from '@remotion/three';
 import { Scene } from './Scene';
 
 type VideoProps = { episode: any };
@@ -15,7 +16,9 @@ export function Video({ episode }: VideoProps) {
     <div style={{ width, height, background: '#0b0d12', position: 'relative', overflow: 'hidden' }}>
       <AbsoluteFill>
         <Sequence style={{ width, height }} framesInSequence={durationInFrames} fps={fps} width={width} height={height}>
-          <Scene episode={episode} frame={frame} durationFrames={durationInFrames} />
+          <ThreeCanvas width={width} height={height} gl={{ antialias: true }} camera={{ position: [6, 5, 8], fov: 45 }}>
+            <Scene episode={episode} frame={frame} />
+          </ThreeCanvas>
         </Sequence>
       </AbsoluteFill>
       {idx >= 0 && (

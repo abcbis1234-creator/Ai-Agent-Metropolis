@@ -37,6 +37,7 @@ import { King } from './lib/dept/king.mjs';
 import { Metropolis } from './lib/dept/orchestrator.mjs';
 import { makePipelineAdapter } from './lib/dept/adapter.mjs';
 import { initializeRuntime, namespaceMiddleware, RuntimeConfig } from './lib/runtime/index.mjs';
+import { ReviewCouncil, CUSTOMER_PROFILES, REVIEWER_ROLES, CORE_TASKS } from './lib/review-council.mjs';
 
 export const ORG_CONFIG = [
   { id: 'math', toolSet: ['calculator'], heads: [{ id: 'arith-head', toolSet: ['calculator'], workerTypes: ['arithmetic', 'multi-step-math'], maxConcurrentWorkers: 10 }] },
@@ -1042,6 +1043,19 @@ async function route(req, res, url, ctx) {
     });
     return true;
   }
+  // Review Council (Customer Intelligence): read-only simulated-customer and
+  // reviewer panel. GET describes the panel; POST /run executes the
+  // deterministic offline probe and returns evidence-backed findings.
+  if (parts.length === 2 && parts[1] === 'review-council' && method === 'GET') {
+    sendJson(res, 200, { customers: CUSTOMER_PROFILES, reviewers: REVIEWER_ROLES, tasks: CORE_TASKS, rule: 'No criticism without evidence. No improvement without verification. No success claim without measurement.' });
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'review-council' && parts[2] === 'run' && method === 'POST') {
+    const report = await new ReviewCouncil({ root: HERE }).report();
+    sendJson(res, 200, report);
+    return true;
+  }
+
   // City stats: departments + head health + king state.
   if (parts.length === 3 && parts[1] === 'city' && parts[2] === 'stats' && method === 'GET') {
     sendJson(res, 200, ctx.metropolis?.stats() ?? { heads: {}, spent: 0, tripped: false });
@@ -1428,8 +1442,13 @@ async function handleVideo(req, res, url, ctx, user) {
           return sendJson(res, 200, { jobId: job.id, render: 'unsupported', reason: result.reason, timeline: project.timeline });
         }
         const verify = await (await import('./lib/video/verify.mjs')).verifyRender(result.outputPath, project.timeline);
-        await projects.updateJob(ctx.store, job.id, { status: 'done', percent: 100, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
-        return sendJson(res, 200, { jobId: job.id, render: 'ok', ...result, verification: verify });
+        if (!verify.ok && !verify.skipped) {
+          await projects.updateJob(ctx.store, job.id, { status: 'error', error: `verification failed: ${verify.reasons.join('; ')}`, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
+          return sendJson(res, 200, { jobId: job.id, render: 'unverified', error: verify.reasons.join('; '), ...result, verification: verify });
+        }
+        const jobStatus = verify.ok ? 'done' : 'unverified';
+        await projects.updateJob(ctx.store, job.id, { status: jobStatus, percent: 100, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
+        return sendJson(res, 200, { jobId: job.id, render: verify.ok ? 'ok' : 'unverified', ...result, verification: verify });
       } catch (e) {
         await projects.updateJob(ctx.store, job.id, { status: 'error', error: e.message });
         return sendError(res, 500, e.message);

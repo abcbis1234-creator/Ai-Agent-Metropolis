@@ -27,7 +27,7 @@ import { Store, SCHEMA_VERSION } from '../lib/store.mjs';
 
 test('quality presets are all >= 1080p and floor is enforced', () => {
   for (const p of listQualityPresets()) {
-    assert.ok(p.width >= 1920 && p.height >= 1080, `${p.name} below 1080p`);
+    assert.ok(Math.min(p.width, p.height) >= 1080 && Math.max(p.width, p.height) >= 1920, `${p.name} below 1080p`);
   }
   assert.equal(resolveQuality('1080p60').fps, 60);
   assert.throws(() => assertQualityFloor({ width: 1280, height: 720, fps: 60 }), /below the 1080p floor/);
