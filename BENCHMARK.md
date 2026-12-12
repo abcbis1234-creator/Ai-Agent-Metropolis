@@ -58,6 +58,25 @@ node eval/run.mjs --benchmark --provider=mock --attempts=1
 Artifact expectations are the honest gap: the mock pipeline returns text
 only. A real provider + file-producing tools is required to pass these.
 
+## Real-provider baseline (local Ollama llama3.2, $0)
+
+Measured 2026-12-12:
+`OLLAMA_BASE=http://127.0.0.1:11434 OLLAMA_MODEL=llama3.2 node eval/run.mjs --benchmark --provider=ollama --attempts=1`
+
+| Metric | Value |
+|---|---|
+| pass@1 | 0.25 (1/4) |
+| Average rubric score | 0.705 |
+| Wall time (4 runs, local 3B) | 408s (~102s/task) |
+| API cost | $0.00 (local inference) |
+
+Per-task: logic-puzzle 1.000 (pass), security-scan 0.750, py-data-process
+0.571, research-gap 0.500. All non-passing tasks still fail on missing file
+artifacts — the chat pipeline returns text, not files. Run-to-run variance
+is real (a repeat run scored security-scan 0.000 / research-gap 0.750):
+single-attempt numbers are indicative only; pass^k over >=3 attempts is
+required for reliability claims.
+
 ## Security eval (adversarial)
 
 ```
@@ -100,9 +119,10 @@ transfer model), held-out fixtures outside the repo, and
 
 ## Known limits
 
-- All numbers above are mock-provider baselines. Real-provider pass@1,
-  cost per successful task, and median time-to-verified-change are TODO
-  once a key is configured locally (Groq Llama 3.3 70B recommended).
+- Mock numbers measure machinery; the Ollama section above is the
+  real-provider baseline (local 3B, $0). Cloud-provider numbers (Groq
+  Llama 3.3 70B etc.) still require a key in your local `.env` only —
+  never commit keys. Time-to-verified-change for cloud providers is TODO.
 - Remotion MP4 rendering is blocked by a Webpack `node:`-scheme bundling
   issue in the video worker; `data/episode-001.html` renders the same
   episode in-browser as the current deliverable.

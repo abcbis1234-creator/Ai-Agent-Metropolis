@@ -116,3 +116,14 @@ test('passport state block is a compact pointer summary', () => {
   assert.strictEqual(block.claims[0].id, 'c1');
   assert.deepStrictEqual(block.claims[0].support, ['ev-1']);
 });
+
+test('code mode permission sandbox blocks filesystem escape and network', async () => {
+  const fsEscape = await runScript("import { readFileSync } from 'node:fs'; console.log(readFileSync('/etc/hosts', 'utf8').length)");
+  assert.notStrictEqual(fsEscape.exitCode, 0);
+  assert.match(fsEscape.stderrTail ?? '', /ERR_ACCESS_DENIED/);
+  assert.strictEqual(fsEscape.sandbox, 'permission');
+
+  const net = await runScript("fetch('https://example.com').then(() => console.log('net-ok')).catch((e) => console.log('net-blocked:' + (e.code || e.message)))");
+  assert.match(net.output, /net-blocked/);
+  assert.ok(!net.output.includes('net-ok'));
+});
