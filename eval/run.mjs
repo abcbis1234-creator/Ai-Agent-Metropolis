@@ -1,3 +1,5 @@
+// Load .env into process.env BEFORE any other import reads it (see lib/env.mjs).
+import '../lib/env.mjs';
 import { runGoldenSuite } from '../lib/evaluation/golden-suite.mjs';
 import { classifyFailure } from '../lib/failures.mjs';
 

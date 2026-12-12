@@ -5,6 +5,8 @@
 // core tool list, every tool callable by name.
 //
 // Usage: node bin/mcp-server.mjs            (VILLAGE_VIDEO=1 to include video tools)
+// Load .env into process.env BEFORE any other import reads it (see lib/env.mjs).
+import '../lib/env.mjs';
 import { createInterface } from 'node:readline';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

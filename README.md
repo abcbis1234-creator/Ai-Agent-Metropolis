@@ -283,10 +283,13 @@ point, an effort estimate, and a source. Start with the
 
 ## Providers
 
-Set `VILLAGE_PROVIDER` to `mock`, `openai`, `ollama`, `anthropic`, `gemini`, or
-`deepseek`. Without configuration, the server defaults to `mock` (deterministic,
-no network). Gemini and DeepSeek use their native streaming APIs; DeepSeek also
-supports reasoning-content streaming through the OpenAI-compatible adapter.
+Set `VILLAGE_PROVIDER` to `mock`, `openai`, `ollama`, `anthropic`, `gemini`,
+`deepseek`, or `groq`. Without configuration, the server defaults to `mock`
+(deterministic, no network). Gemini and DeepSeek use their native streaming
+APIs; DeepSeek also supports reasoning-content streaming through the
+OpenAI-compatible adapter. Groq uses its OpenAI-compatible API
+(`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_BASE`/`GROQ_BASE_URL`); a local `.env`
+file in the repo root is loaded at startup (real environment variables win).
 
 Set `VILLAGE_API_TOKEN` to require `Authorization: Bearer <token>` on `/api/*`;
 query-string tokens are not accepted. Signed run exports require
