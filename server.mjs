@@ -33,7 +33,7 @@ import { route as routeModel, listAvailableModels } from './lib/routing/free-fir
 import { classifyFailure } from './lib/failures.mjs';
 import { agentCard } from './lib/protocol/agent-card.mjs';
 import { toAgUiEvents, runStarted, runFinished, runError, sseFrame } from './lib/protocol/ag-ui.mjs';
-import { listTools } from './lib/tools.mjs';
+import { listTools, listToolsForRole } from './lib/tools.mjs';
 import { buildOrg } from './lib/dept/org.mjs';
 import { King } from './lib/dept/king.mjs';
 import { Metropolis } from './lib/dept/orchestrator.mjs';
@@ -662,10 +662,10 @@ async function route(req, res, url, ctx) {
     if (parts.length === 2 && parts[1] === 'runtime' && method === 'GET') {
       sendJson(res, 200, ctx.runtime.getStatus()); return true;
     }
-    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'status' && method === 'GET') {
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'status' && method === 'GET') {
       sendJson(res, 200, ctx.runtime.getStatus()); return true;
     }
-    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && method === 'GET') {
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'cluster' && method === 'GET') {
       sendJson(res, 200, ctx.clusterManager?.getStatus() ?? {}); return true;
     }
     if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && parts[3] === 'scale' && method === 'POST') {
@@ -679,29 +679,29 @@ async function route(req, res, url, ctx) {
       }
       return true;
     }
-    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
       sendJson(res, 200, { namespaces: ctx.namespaceManager.listNamespaces() }); return true;
     }
-    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'POST') {
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'POST') {
       const body = await readJson(req);
       if (!body?.id) return sendError(res, 422, 'namespace id required');
       const ns = await ctx.namespaceManager.createNamespace(body.id, body.config ?? {});
       sendJson(res, 201, ns); return true;
     }
-    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
       const ns = ctx.namespaceManager.getNamespace(parts[3]);
       if (!ns) return sendError(res, 404, 'namespace not found');
       sendJson(res, 200, ns); return true;
     }
-    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'DELETE') {
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'DELETE') {
       const result = await ctx.namespaceManager.deleteNamespace(parts[3]);
       sendJson(res, 200, result); return true;
     }
-    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'suspend' && method === 'POST') {
+    if (parts.length === 5 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'suspend' && method === 'POST') {
       ctx.namespaceManager.suspendNamespace(parts[3]);
       sendJson(res, 200, { suspended: true, namespace: parts[3] }); return true;
     }
-    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'resume' && method === 'POST') {
+    if (parts.length === 5 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'resume' && method === 'POST') {
       ctx.namespaceManager.resumeNamespace(parts[3]);
       sendJson(res, 200, { resumed: true, namespace: parts[3] }); return true;
     }
@@ -709,7 +709,9 @@ async function route(req, res, url, ctx) {
       sendJson(res, 200, ctx.healthEndpoint.getHealth()); return true;
     }
   }
-  if (parts.length === 2 && parts[1] === 'tools' && method === 'GET') { sendJson(res, 200, { tools: listTools(), video: VIDEO_ENABLED }); return true; }
+  // Public listing is builder-scoped (same as MCP): planner-only tools
+  // (deep_research, dispatch) are not advertised to unauthenticated callers.
+  if (parts.length === 2 && parts[1] === 'tools' && method === 'GET') { sendJson(res, 200, { tools: listToolsForRole('builder'), video: VIDEO_ENABLED }); return true; }
   if (parts.length === 2 && parts[1] === 'skills' && method === 'GET') {
     const skills = await loadSkills(undefined, { store: ctx.store });
     sendJson(res, 200, { skills: skills.map(publicSkill) }); return true;

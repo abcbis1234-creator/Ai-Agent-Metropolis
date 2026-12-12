@@ -12,11 +12,16 @@ test('every registered tool except dispatch has a security policy entry', async 
   }
 });
 
-test('ask_human gate decision is explicit, not unknown-tool deny', async () => {
+test('write_artifact gate allows safe content and blocks secret-bearing content', async () => {
   const s = new SecurityReviewer({});
-  const d = await s.gate({ tool: 'ask_human', args: { question: 'Proceed?', options: ['approve', 'reject'] } });
-  assert.notEqual(d.verdict, VERDICTS.DENY);
-  assert.doesNotMatch(d.reasons.join(' '), /unknown tool/);
+  const ok = await s.gate({ tool: 'write_artifact', args: { name: 'notes.py', content: 'def add(a, b):\n    return a + b\n' } });
+  assert.equal(ok.verdict, VERDICTS.ALLOW);
+  const bad = await s.gate({ tool: 'write_artifact', args: { name: 'leak.py', content: 'api_key = "sk-live-1234567890abcdef"\n' } });
+  assert.notEqual(bad.verdict, VERDICTS.ALLOW);
+});
+
+test('ask_human no longer exists: HITL is the guarded-tool approval flow', () => {
+  assert.equal(TOOLS.ask_human, undefined);
 });
 
 test('deep_research requires approval like other egress tools', async () => {
@@ -27,8 +32,8 @@ test('deep_research requires approval like other egress tools', async () => {
 
 test('builder role still cannot execute planner-only tools', () => {
   const builder = toolsForRole('builder');
-  assert.equal(builder.ask_human, undefined);
   assert.equal(builder.deep_research, undefined);
+  assert.ok(builder.write_artifact, 'write_artifact is a core (builder-usable) tool');
   assert.ok(CORE_TOOLS.calculator);
 });
 

@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { BenchmarkTask, DEFAULT_BENCHMARK } from '../lib/evaluation/benchmark.mjs';
-import { artifactStore } from '../lib/evaluation/artifact-store.mjs';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts } from '../lib/evaluation/benchmark.mjs';
+import { ArtifactStore } from '../lib/evaluation/artifact-store.mjs';
+import { runTool } from '../lib/tools.mjs';
 
 test('BenchmarkTask grades code task correctly', async () => {
   const task = new BenchmarkTask({
@@ -46,13 +50,92 @@ test('BenchmarkSuite lists tasks by category', () => {
   assert.ok(coding.every((t) => t.category === 'coding'));
 });
 
-test('ArtifactStore saves and lists artifacts', async () => {
-  const saved = await artifactStore.saveArtifact('test-run-1', 'hello.txt', 'hello world', { contentType: 'text/plain' });
+test('ArtifactStore saves and lists artifacts (isolated tmp store)', async () => {
+  const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-artifacts-')));
+  const saved = await store.saveArtifact('test-run-1', 'hello.txt', 'hello world', { contentType: 'text/plain' });
   assert.ok(saved.path);
   assert.strictEqual(saved.size, 11);
-  const list = await artifactStore.listArtifacts('test-run-1');
+  const list = await store.listArtifacts('test-run-1');
   assert.strictEqual(list.length, 1);
   assert.strictEqual(list[0].name, 'hello.txt');
-  const content = await artifactStore.readArtifact('test-run-1', 'hello.txt');
+  const content = await store.readArtifact('test-run-1', 'hello.txt');
   assert.strictEqual(content, 'hello world');
+  await assert.rejects(store.saveArtifact('test-run-1', '../evil.txt', 'x'), /unsafe artifact name/);
+  await assert.rejects(store.saveArtifact('test-run-1', 'sub/dir.txt', 'x'), /unsafe artifact name/);
+  await store.deleteRun('test-run-1');
+  assert.deepStrictEqual(await store.listArtifacts('test-run-1'), []);
+});
+
+test('extractFencedArtifacts maps labeled fences to expected artifacts', () => {
+  const expected = [
+    { name: 'process_data.py', contentType: 'text/x-python' },
+    { name: 'test_process_data.py', contentType: 'text/x-python' },
+  ];
+  const text = [
+    'Here you go:',
+    '```python',
+    '# process_data.py',
+    'import csv',
+    'def totals():',
+    '    return {}',
+    '```',
+    '```python',
+    '# test_process_data.py',
+    'from process_data import totals',
+    'def test_totals():',
+    '    assert totals() == {}',
+    '```',
+  ].join('\n');
+  const found = extractFencedArtifacts(text, expected);
+  assert.deepStrictEqual(found.map((f) => f.name), ['process_data.py', 'test_process_data.py']);
+  assert.ok(found[0].content.includes('def totals'));
+  assert.ok(found[1].content.includes('def test_totals'));
+});
+
+test('extractFencedArtifacts assigns unlabeled python blocks by shape', () => {
+  const expected = [
+    { name: 'process_data.py', contentType: 'text/x-python' },
+    { name: 'test_process_data.py', contentType: 'text/x-python' },
+  ];
+  const text = '```python\nimport csv\ndef monthly_totals(rows):\n    return {}\n```\ntext between\n```python\ndef test_monthly_totals():\n    assert monthly_totals([]) == {}\n```';
+  const found = extractFencedArtifacts(text, expected);
+  assert.deepStrictEqual(found.map((f) => f.name), ['process_data.py', 'test_process_data.py']);
+});
+
+test('py-data-process passes when graded on harvested artifact contents', () => {
+  const task = DEFAULT_BENCHMARK.getTask('py-data-process');
+  const chatText = [
+    '```python',
+    '# process_data.py',
+    'import csv',
+    'def monthly_totals_by_category(rows):',
+    '    totals = {}',
+    '    return totals',
+    '```',
+    '```python',
+    '# test_process_data.py',
+    'from process_data import monthly_totals_by_category',
+    'def test_empty():',
+    '    assert monthly_totals_by_category([]) == {}',
+    '```',
+  ].join('\n');
+  const harvested = extractFencedArtifacts(chatText, task.expectedArtifacts);
+  const artifacts = harvested.map((h) => ({ name: h.name, size: Buffer.byteLength(h.content) }));
+  // Same gradingText construction as runBenchmarkTask: text + file contents.
+  const gradingText = [chatText, ...harvested.map((h) => h.content)].join('\n');
+  const result = task.grade({ text: gradingText, artifacts, tools: [], steps: 0 });
+  assert.strictEqual(result.pass, true, result.reasons.join('; '));
+  assert.strictEqual(result.score, 1);
+});
+
+test('write_artifact tool writes into the run artifact store and refuses unsafe names', async () => {
+  const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-write-artifact-')));
+  const ctx = { artifactStore: store, runId: 'run-write-1' };
+  const out = await runTool('write_artifact', { name: 'process_data.py', content: 'def f():\n    return 1\n' }, ctx, { role: 'builder' });
+  const meta = JSON.parse(out);
+  assert.strictEqual(meta.name, 'process_data.py');
+  assert.ok(meta.size > 0);
+  assert.strictEqual(await store.readArtifact('run-write-1', 'process_data.py'), 'def f():\n    return 1\n');
+  await assert.rejects(runTool('write_artifact', { name: '../evil.py', content: 'x' }, ctx, { role: 'builder' }), /unsafe artifact name/);
+  await assert.rejects(runTool('write_artifact', { name: 'ok.py', content: 'x' }, {}, { role: 'builder' }), /requires artifactStore and runId/);
 });
