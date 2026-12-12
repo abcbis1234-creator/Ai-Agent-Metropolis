@@ -4,7 +4,7 @@
 // never reports success. Zero npm runtime deps in the main repo; the
 // Three.js/Remotion stack lives in workers/video-three/.
 
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat, rm } from 'node:fs/promises';
 import { join, dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -106,6 +106,15 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT, { 
   }
   log(`Render verified: ${bytes} bytes, sha256 ${sha256.slice(0, 12)}..., duration ${durationSec ?? 'unprobed (ffprobe unavailable)'}s`);
 
+  // Optional visual gate (env VILLAGE_VISUAL_GATE=1): extracts frames and runs
+  // the configured judge. Without a judge it records 'unverified', never a pass.
+  let visualGate = null;
+  if (process.env.VILLAGE_VISUAL_GATE === '1') {
+    const { runVisualGate } = await import('../lib/video/story/visual-gate.mjs');
+    visualGate = await runVisualGate(absOutput, { durationSec: frames / 30 }).catch((e) => ({ status: 'unverified', reason: e.message }));
+    log(`Visual gate: ${visualGate.status}${visualGate.reason ? ` (${visualGate.reason})` : ''}`);
+  }
+
   for (const a of assets) record.registerAsset(a.name, a);
   if (record.listAssets().length === 0) {
     record.registerAsset('episode-script', { source: 'original', license: 'original' });
@@ -120,6 +129,7 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT, { 
     durationSec,
     qualityPassed: review.passed,
     qualityErrors: review.errors.map((e) => e.message),
+    visualGate,
   }).catch((e) => err(`production record write failed (render still valid): ${e.message}`));
 
   log(`Render complete in ${renderMs}ms -> ${absOutput}`);
