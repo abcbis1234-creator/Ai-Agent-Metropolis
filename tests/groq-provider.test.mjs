@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatStream, listProviders, providerChain, providerHealth, resetBreakers } from '../lib/llm.mjs';
 import { loadEnv, parseEnv } from '../lib/env.mjs';
+import { createGroqProvider } from '../lib/evaluation/providers/groq.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const GROQ_KEYS = ['GROQ_API_KEY', 'GROQ_MODEL', 'GROQ_BASE', 'GROQ_BASE_URL'];
@@ -45,7 +46,7 @@ test('groq is registered as an OpenAI-compatible provider, unconfigured without 
     assert.ok(groq, 'groq provider listed');
     assert.equal(groq.configured, false);
     assert.equal(groq.hasKey, false);
-    assert.equal(groq.model, 'groq/gpt-oss-120b');
+    assert.equal(groq.model, 'openai/gpt-oss-120b');
     assert.equal(groq.capabilities.tools, true);
     assert.ok(!providerChain('groq').includes('groq') || providerChain('groq')[0] === 'groq');
   } finally {
@@ -98,7 +99,7 @@ test('chatStream posts an OpenAI-compatible request to Groq and streams chunks',
     assert.equal(seenInit.method, 'POST');
     assert.equal(seenInit.headers.Authorization, 'Bearer test-key-not-real');
     const body = JSON.parse(seenInit.body);
-    assert.equal(body.model, 'groq/gpt-oss-120b');
+    assert.equal(body.model, 'openai/gpt-oss-120b');
     assert.equal(body.stream, true);
     assert.equal(body.temperature, 0);
     assert.deepEqual(body.messages, [
@@ -187,6 +188,30 @@ test('.env.example groq defaults match the registered provider defaults', async 
     assert.equal(example.GROQ_BASE_URL, example.GROQ_BASE);
     assert.ok('GROQ_API_KEY' in example, 'key slot documented (empty in the example)');
     assert.equal(example.GROQ_API_KEY, '');
+  } finally {
+    restoreGroqEnv(saved);
+  }
+});
+
+// Regression guard: the retired default (llama-3.3-70b-versatile, Groq
+// shutdown 2026-08-16) and the wrong-namespaced id (groq/gpt-oss-120b)
+// must never silently return. App registry, evaluation provider, and
+// .env.example must all default to the one documented Groq model ID.
+test('groq default model IDs agree across llm registry, evaluation provider and .env.example', async () => {
+  const saved = saveGroqEnv();
+  try {
+    delete process.env.GROQ_MODEL;
+    delete process.env.GROQ_BASE;
+    delete process.env.GROQ_BASE_URL;
+    process.env.GROQ_API_KEY = 'test-key-not-real';
+    const appModel = listProviders().groq.model;
+    const evalModel = createGroqProvider().meta().model;
+    const example = parseEnv(await readFile(join(ROOT, '.env.example'), 'utf8'));
+    assert.equal(appModel, 'openai/gpt-oss-120b');
+    assert.equal(evalModel, appModel, 'evaluation provider default drifted from llm registry');
+    assert.equal(example.GROQ_MODEL, appModel, '.env.example default drifted from llm registry');
+    assert.notEqual(appModel, 'llama-3.3-70b-versatile');
+    assert.notEqual(appModel, 'groq/gpt-oss-120b');
   } finally {
     restoreGroqEnv(saved);
   }
