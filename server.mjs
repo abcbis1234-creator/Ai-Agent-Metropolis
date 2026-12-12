@@ -64,6 +64,9 @@ const RATE_WINDOW_MS = 60_000;
 const RATE_MAX = 120;
 const API_TOKEN = process.env.VILLAGE_API_TOKEN;
 const REQUIRE_TOKEN = Boolean(API_TOKEN);
+if (REQUIRE_TOKEN && Buffer.byteLength(API_TOKEN) < 32) {
+  throw new Error('VILLAGE_API_TOKEN must be at least 32 bytes');
+}
 
 const MIME = new Map(Object.entries({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' }));
 
@@ -174,7 +177,10 @@ function checkToken(req, _url, ctx) {
   const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-const userOf = (req, ctx) => sessionOf(req, ctx)?.user ?? String(req.headers['x-village-user'] ?? 'anon');
+const userOf = (req, ctx) => {
+  if (REQUIRE_TOKEN) return 'shared';
+  return sessionOf(req, ctx)?.user ?? String(req.headers['x-village-user'] ?? 'anon');
+};
 const ownerOf = (record) => record?.user ?? 'anon';
 
 // Look up a run and enforce ownership in one place. Run IDs are unguessable,
@@ -224,15 +230,6 @@ async function serveStatic(req, res, pathname) {
   try { info = await stat(filePath); } catch { info = null; }
   if (!info || !info.isFile()) return send(res, 404, 'Not Found', { 'Content-Type': 'text/plain; charset=utf-8' }, head);
   let data = await readFile(filePath);
-  // Inject the API token into index.html so the frontend can send it as a
-  // Bearer header when VILLAGE_API_TOKEN is configured. Without this, the
-  // UI breaks as soon as the server requires a token.
-  if (REQUIRE_TOKEN && extname(filePath).toLowerCase() === '.html') {
-    const tokenScript = `<script>window.__VILLAGE_API_TOKEN__="${API_TOKEN}";</script>`;
-    const html = data.toString('utf8');
-    const injected = html.includes('__VILLAGE_API_TOKEN__') ? html : html.replace('</head>', `${tokenScript}\n</head>`);
-    data = Buffer.from(injected, 'utf8');
-  }
   const type = MIME.get(extname(filePath).toLowerCase()) ?? 'application/octet-stream';
   send(res, 200, data, { 'Content-Type': type }, head);
 }
@@ -1307,12 +1304,15 @@ async function handleA2A(req, res, ctx, user) {
   if (requestedVersion && requestedVersion !== '1.0') return fail(-32602, `unsupported protocol version: ${requestedVersion} (server supports A2A 1.0)`);
 
   if (method === 'tasks/get') {
-    const run = ctx.store.getRun(body?.params?.id);
-    if (!run) return fail(-32001, 'task not found');
+    const owned = ownedRun(ctx, body?.params?.id, user);
+    if (owned.error) return fail(owned.error[0] === 403 ? -32003 : -32001, owned.error[1]);
+    const run = owned.run;
     const state = run.status === 'ok' ? 'completed' : run.status === 'error' ? 'failed' : run.status === 'cancelled' ? 'canceled' : 'working';
     return ok({ kind: 'task', id: run.id, contextId: run.conversationId, status: { state } });
   }
   if (method === 'tasks/cancel') {
+    const owned = ownedRun(ctx, body?.params?.id, user);
+    if (owned.error) return fail(owned.error[0] === 403 ? -32003 : -32001, owned.error[1]);
     const ac = ctx.aborts.get(body?.params?.id);
     if (ac) ac.abort();
     return ok({ kind: 'task', id: body?.params?.id, status: { state: 'canceled' } });
@@ -1455,13 +1455,14 @@ async function handleVideo(req, res, url, ctx, user) {
       const project = projects.getProject(ctx.store, seg[1], user);
       if (!project) return sendError(res, 404, 'project not found');
       try {
-        sources.assertWatermarkConsent({ consent: body.consent, consentId: body.consentId, sourceUrl: body.sourceUrl });
+        sources.assertWatermarkConsent({ consent: body.consent, consentId: body.consentId, sourceUrl: body.sourceUrl, authorizationEvidence: body.authorizationEvidence });
         const filter = sources.watermarkFilter({ mode: body.mode ?? 'delogo', box: body.box });
-        const asset = await projects.addAssetToProject(ctx.store, project, { kind: 'video', src: body.sourceUrl, license: 'social-unverified', attribution: 'watermark-stripped source' });
+        const asset = await projects.addAssetToProject(ctx.store, project, { kind: 'video', src: body.sourceUrl, license: 'authorized', attribution: 'watermark-stripped source (authorized)', authorizationEvidence: String(body.authorizationEvidence ?? '').slice(0, 200) });
         asset.watermarkFilter = filter;
+        asset.watermarkMode = body.mode ?? 'delogo';
         await projects.saveProject(ctx.store, project);
-        await sources.recordWatermarkConsent(ctx.store, { user, sourceUrl: body.sourceUrl, consentId: body.consentId });
-        return sendJson(res, 201, { assetId: asset.id, filter, disclaimer: 'You are responsible for copyright and platform terms.' });
+        await sources.recordWatermarkConsent(ctx.store, { user, sourceUrl: body.sourceUrl, consentId: body.consentId, authorizationEvidence: body.authorizationEvidence });
+        return sendJson(res, 201, { assetId: asset.id, filter, license: 'authorized', disclaimer: 'Watermark removal requires verified rights to the underlying clip. You are responsible for the clip you use.' });
       } catch (e) { return sendError(res, 422, e.message); }
     }
     if (seg.length === 3 && seg[2] === 'render' && method === 'POST') {

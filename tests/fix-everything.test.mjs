@@ -45,7 +45,7 @@ test('user accounts hash passwords with scrypt and verify credentials', async ()
 });
 
 test('auth: bootstrap registration, password login session, token login still works', async () => {
-  process.env.VILLAGE_API_TOKEN = 'test-secret-fixall';
+  process.env.VILLAGE_API_TOKEN = 'test-secret-fixall-token-32-bytes-long';
   const { createApp } = await import('../server.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'av-auth2-'));
   const store = new Store(join(dir, 'state.json'));
@@ -75,7 +75,7 @@ test('auth: bootstrap registration, password login session, token login still wo
     const withCookie = await fetch(`${base}/api/conversations`, { headers: { Cookie: cookie } });
     assert.strictEqual(withCookie.status, 200);
 
-    const withBearer = await fetch(`${base}/api/conversations`, { headers: { Authorization: 'Bearer test-secret-fixall' } });
+    const withBearer = await fetch(`${base}/api/conversations`, { headers: { Authorization: 'Bearer test-secret-fixall-token-32-bytes-long' } });
     assert.strictEqual(withBearer.status, 200);
   } finally {
     server.close();
@@ -94,12 +94,12 @@ test('hard claim gate blocks a wrong arithmetic answer instead of shipping it', 
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const created = await fetch(`${base}/api/conversations`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-fixall' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-fixall-token-32-bytes-long' },
       body: JSON.stringify({ agentId: 'planner', provider: 'mock' }),
     });
     const { id } = await created.json();
     const res = await fetch(`${base}/api/conversations/${id}/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-fixall' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-fixall-token-32-bytes-long' },
       body: JSON.stringify({ message: 'Please confirm this claim: 2+2 equals 5', provider: 'mock' }),
     });
     const raw = await res.text();

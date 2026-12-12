@@ -149,7 +149,7 @@ test('passport revocation fails verification explicitly', () => {
 });
 
 test('kill switch halts API runs until reset; catalog and health report protocols', async () => {
-  process.env.VILLAGE_API_TOKEN = 'test-secret-audit';
+  process.env.VILLAGE_API_TOKEN = 'test-secret-audit-token-32-bytes-long';
   const { createApp } = await import('../server.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'av-kill-'));
   const store = new Store(join(dir, 'state.json'));
@@ -157,7 +157,7 @@ test('kill switch halts API runs until reset; catalog and health report protocol
   const { server } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const auth = { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-audit' };
+  const auth = { 'Content-Type': 'application/json', Authorization: 'Bearer test-secret-audit-token-32-bytes-long' };
   try {
     const before = await fetch(`${base}/api/conversations`, { method: 'POST', headers: auth, body: JSON.stringify({ agentId: 'planner' }) });
     assert.strictEqual(before.status, 201);

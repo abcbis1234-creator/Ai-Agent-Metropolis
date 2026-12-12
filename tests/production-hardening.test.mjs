@@ -82,7 +82,7 @@ test('sqlite-backed store round-trips through WAL persistence', async () => {
 });
 
 test('auth sessions: login issues a cookie that authenticates API calls', async () => {
-  process.env.VILLAGE_API_TOKEN = 'test-secret-hardening';
+  process.env.VILLAGE_API_TOKEN = 'test-secret-hardening-token-32-bytes-long';
   const { createApp } = await import('../server.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'av-auth-'));
   const store = new Store(join(dir, 'state.json'));
@@ -103,7 +103,7 @@ test('auth sessions: login issues a cookie that authenticates API calls', async 
 
     const login = await fetch(`${base}/api/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: 'test-secret-hardening', user: 'alice' }),
+      body: JSON.stringify({ token: 'test-secret-hardening-token-32-bytes-long', user: 'alice' }),
     });
     assert.strictEqual(login.status, 200);
     const cookie = login.headers.get('set-cookie') ?? '';

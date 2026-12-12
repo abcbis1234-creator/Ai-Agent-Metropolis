@@ -70,7 +70,7 @@ test('watermark stripping is off by default and requires consent', () => {
     assert.throws(() => assertWatermarkConsent({ consent: false, consentId: 'consent-1234', sourceUrl: 'https://www.tiktok.com/@a/video/1' }), /explicit consent/);
     assert.throws(() => assertWatermarkConsent({ consent: true, consentId: 'short', sourceUrl: 'https://www.tiktok.com/@a/video/1' }), /consentId/);
     assert.throws(() => assertWatermarkConsent({ consent: true, consentId: 'consent-1234', sourceUrl: 'https://example.com/x' }), /unsupported watermark source/);
-    assert.equal(assertWatermarkConsent({ consent: true, consentId: 'consent-1234', sourceUrl: 'https://www.tiktok.com/@a/video/1' }), 'www.tiktok.com');
+    assert.equal(assertWatermarkConsent({ consent: true, consentId: 'consent-1234', sourceUrl: 'https://www.tiktok.com/@a/video/1', authorizationEvidence: 'rights-doc-2024-001' }), 'www.tiktok.com');
   } finally { delete process.env.VILLAGE_VIDEO_WATERMARK_STRIP; }
 });
 
