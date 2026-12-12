@@ -1,3 +1,5 @@
+// Load .env into process.env BEFORE any other import reads it (see lib/env.mjs).
+import './lib/env.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';

@@ -6,6 +6,8 @@
 //   node eval/run.mjs --benchmark --provider=groq --attempts 3 --artifacts --trace
 //                                                # Phase 0 benchmark, real provider, 3 attempts, artifacts + traces
 
+// Load .env into process.env BEFORE any other import reads it (see lib/env.mjs).
+import '../lib/env.mjs';
 import { runGoldenSuite, summarizeGolden, renderEvalCard } from '../lib/evaluation/golden-suite.mjs';
 import { runBenchmarkSuite, DEFAULT_BENCHMARK } from '../lib/evaluation/benchmark.mjs';
 import { recordFailure } from '../lib/evaluation/failure-corpus.mjs';
