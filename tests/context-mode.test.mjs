@@ -126,4 +126,13 @@ test('code mode permission sandbox blocks filesystem escape and network', async 
   const net = await runScript("fetch('https://example.com').then(() => console.log('net-ok')).catch((e) => console.log('net-blocked:' + (e.code || e.message)))");
   assert.match(net.output, /net-blocked/);
   assert.ok(!net.output.includes('net-ok'));
+
+  // Raw TCP and node:http must be blocked too (Node 22's permission model
+  // does not govern network; the sandbox preload has to cover these).
+  const tcp = await runScript("import net from 'node:net'; try { net.connect(443, 'example.com'); console.log('tcp-ok'); } catch (e) { console.log('tcp-blocked:' + (e.code || e.message)); }");
+  assert.match(tcp.output, /tcp-blocked/);
+  assert.ok(!tcp.output.includes('tcp-ok'));
+  const http = await runScript("import http from 'node:http'; try { http.get('http://example.com'); console.log('http-ok'); } catch (e) { console.log('http-blocked:' + (e.code || e.message)); }");
+  assert.match(http.output, /http-blocked/);
+  assert.ok(!http.output.includes('http-ok'));
 });
