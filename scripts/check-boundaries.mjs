@@ -1,94 +1,90 @@
-// Architectural boundary gate (Law E1).
-// Enforces layering: orchestrator → (security, memory, tools, evolution) → (video, protocol) → server
-// Fails CI on any violation. 0% false positives target (GyroCompass).
+// Architectural boundary gate.
+//
+// Rules enforced (all path-based, deterministic):
+//  A. Every relative import (static or dynamic) in lib/**, server.mjs,
+//     bin/*.mjs, scripts/*.mjs resolves to an existing file.
+//  B. lib/** never imports server.mjs, bin/, public/, scripts/, tests/,
+//     EXCEPT the evaluation harness (benchmark.mjs, golden-suite.mjs),
+//     which lazily boots the real app via createApp() to grade outcomes
+//     end-to-end. That upward edge is test-harness-only and allowlisted.
+//     (lib/evolution importing orchestrator is by design: GEPA evaluates
+//     patch candidates by running the pipeline; patch *targets* are
+//     restricted in lib/evolution/harness.mjs, not imports.)
+//  D. Nothing imports from metropolis/ (stale full-repo copy, gitignored).
+//
+// Exit 1 on any violation. Wired into `npm run verify`.
 
-import { readFile, readdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { join, resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const ROOT = resolve(__dirname, '..');
-const LIB = join(ROOT, 'lib');
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const LAYERS = [
-  { name: 'core', dirs: ['lib'], allowedImports: ['lib'] },
-  { name: 'security', dirs: ['lib/security*.mjs', 'lib/policy.mjs', 'lib/signature.mjs'], allowedImports: ['lib', 'lib/evolution'] },
-  { name: 'memory', dirs: ['lib/memory*.mjs', 'lib/archivist.mjs', 'lib/graph-memory.mjs', 'lib/memory-router.mjs'], allowedImports: ['lib', 'lib/evolution'] },
-  { name: 'tools', dirs: ['lib/tools.mjs', 'lib/video/tools.mjs'], allowedImports: ['lib', 'lib/evolution'] },
-  { name: 'evolution', dirs: ['lib/evolution'], allowedImports: ['lib'] },
-  { name: 'video', dirs: ['lib/video'], allowedImports: ['lib', 'lib/evolution'] },
-  { name: 'protocol', dirs: ['lib/protocol'], allowedImports: ['lib'] },
-  { name: 'orchestrator', dirs: ['lib/orchestrator.mjs', 'lib/agents.mjs', 'lib/scout.mjs', 'lib/verifier.mjs', 'lib/synthesizer.mjs', 'lib/critic.mjs', 'lib/budget.mjs', 'lib/skills.mjs', 'lib/telemetry.mjs', 'lib/orchestration-score.mjs', 'lib/circuit-breaker.mjs', 'lib/liveness.mjs'], allowedImports: ['lib', 'lib/evolution'] },
-  { name: 'server', dirs: ['server.mjs', 'bin/*.mjs', 'public/*.js'], allowedImports: ['lib', 'lib/evolution'] },
-];
-
-function layerFor(file) {
-  const rel = file.replace(ROOT + '/', '');
-  for (const layer of LAYERS) {
-    for (const pattern of layer.dirs) {
-      const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
-      if (regex.test(rel)) return layer;
-    }
+async function jsFiles(dir) {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...await jsFiles(p));
+    else if (e.isFile() && (e.name.endsWith('.mjs') || e.name.endsWith('.js'))) out.push(p);
   }
-  return null;
+  return out;
 }
 
-async function findJsFiles(dir) {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const files = [];
-  for (const e of entries) {
-    if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') {
-      files.push(...await findJsFiles(join(dir, e.name)));
-    } else if (e.isFile() && (e.name.endsWith('.mjs') || e.name.endsWith('.js'))) {
-      files.push(join(dir, e.name));
-    }
+function importSpecs(content) {
+  const specs = new Set();
+  for (const re of [
+    /^\s*import\s+[^'"]*?from\s*['"]([^'"]+)['"]/gm,
+    /^\s*export\s+[^'"]*?from\s*['"]([^'"]+)['"]/gm,
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ]) {
+    for (const m of content.matchAll(re)) specs.add(m[1]);
   }
-  return files;
+  return [...specs].filter((s) => s.startsWith('.'));
 }
 
-function extractImports(content) {
-  const imports = [];
-  for (const line of content.split('\n')) {
-    const m = line.match(/^\s*import\s+.*\s+from\s+['"]([^'"]+)['"]/);
-    if (m) imports.push(m[1]);
-  }
-  return imports;
+function resolves(fromFile, spec) {
+  const base = resolve(dirname(fromFile), spec);
+  const candidates = [base, `${base}.mjs`, `${base}.js`, join(base, 'index.mjs'), join(base, 'index.js')];
+  return candidates.some((c) => existsSync(c));
 }
 
-async function check() {
-  const files = await findJsFiles(LIB);
-  files.push(...(await findJsFiles(ROOT)).filter((f) => f.endsWith('.mjs') || f.endsWith('.js')));
+async function main() {
+  const files = [
+    ...await jsFiles(join(ROOT, 'lib')),
+    join(ROOT, 'server.mjs'),
+    ...await jsFiles(join(ROOT, 'bin')).catch(() => []),
+    ...await jsFiles(join(ROOT, 'scripts')).catch(() => []),
+  ].filter((f) => existsSync(f));
+
   const violations = [];
-
   for (const file of files) {
-    const layer = layerFor(file);
-    if (!layer) continue;
+    const rel = relative(ROOT, file);
     const content = await readFile(file, 'utf8');
-    const imports = extractImports(content);
-    for (const imp of imports) {
-      if (imp.startsWith('.') || imp.startsWith('node:') || !imp.includes('/')) continue;
-      let allowed = false;
-      for (const allowedPattern of layer.allowedImports) {
-        const regex = new RegExp('^' + allowedPattern.replace(/\*/g, '.*') + '$');
-        if (regex.test(imp) || imp.startsWith(allowedPattern.replace('*', ''))) {
-          allowed = true;
-          break;
-        }
+    for (const spec of importSpecs(content)) {
+      const target = relative(ROOT, resolve(dirname(file), spec));
+      if (!resolves(file, spec)) {
+        violations.push(`${rel}: unresolved import '${spec}'`);
+        continue;
       }
-      if (!allowed) {
-        violations.push({ file: file.replace(ROOT + '/', ''), layer: layer.name, import: imp, allowed: layer.allowedImports });
+      if (target.startsWith('metropolis/')) {
+        violations.push(`${rel}: imports stale duplicate tree '${spec}' (rule D)`);
+      }
+      const evalHarnessAllowlist = new Set(['lib/evaluation/benchmark.mjs', 'lib/evaluation/golden-suite.mjs']);
+      if (rel.startsWith('lib/') && /^(server\.mjs|bin\/|public\/|scripts\/|tests\/)/.test(target)
+        && !(evalHarnessAllowlist.has(rel) && target === 'server.mjs')) {
+        violations.push(`${rel}: lib must not import '${target}' (rule B)`);
       }
     }
   }
 
   if (violations.length) {
     console.error('ARCHITECTURAL BOUNDARY VIOLATIONS:');
-    for (const v of violations) {
-      console.error(`  ${v.file} (${v.layer}) imports ${v.import} — allowed: ${v.allowed.join(', ')}`);
-    }
+    for (const v of violations) console.error(`  ${v}`);
     process.exit(1);
   }
-  console.log('Architectural boundaries OK');
+  console.log(`Architectural boundaries OK (${files.length} files checked)`);
 }
 
-check().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => { console.error(e); process.exit(1); });
