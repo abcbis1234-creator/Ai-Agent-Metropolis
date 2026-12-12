@@ -135,4 +135,17 @@ test('code mode permission sandbox blocks filesystem escape and network', async 
   const http = await runScript("import http from 'node:http'; try { http.get('http://example.com'); console.log('http-ok'); } catch (e) { console.log('http-blocked:' + (e.code || e.message)); }");
   assert.match(http.output, /http-blocked/);
   assert.ok(!http.output.includes('http-ok'));
+
+  // Named ESM imports must be blocked too: patching a builtin's default
+  // export does not update its named exports unless the preload calls
+  // syncBuiltinESMExports(), so these are the regression cases for that.
+  const namedTcp = await runScript("import { connect } from 'node:net'; try { connect(443, 'example.com'); console.log('named-tcp-ok'); } catch (e) { console.log('named-tcp-blocked:' + (e.code || e.message)); }");
+  assert.match(namedTcp.output, /named-tcp-blocked/);
+  assert.ok(!namedTcp.output.includes('named-tcp-ok'));
+  const namedHttp = await runScript("import { get } from 'node:http'; try { get('http://example.com'); console.log('named-http-ok'); } catch (e) { console.log('named-http-blocked:' + (e.code || e.message)); }");
+  assert.match(namedHttp.output, /named-http-blocked/);
+  assert.ok(!namedHttp.output.includes('named-http-ok'));
+  const namedHttps = await runScript("import { request } from 'node:https'; try { request('https://example.com'); console.log('named-https-ok'); } catch (e) { console.log('named-https-blocked:' + (e.code || e.message)); }");
+  assert.match(namedHttps.output, /named-https-blocked/);
+  assert.ok(!namedHttps.output.includes('named-https-ok'));
 });
