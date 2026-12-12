@@ -18,7 +18,7 @@ npm install   # zero runtime dependencies; installs dev tooling only
 
 The system works offline with `mock` (deterministic, no network). For real LLM capabilities, get a free key:
 
-- **Groq** (recommended): https://console.groq.com — free tier includes Llama 3.3 70B
+- **Groq** (recommended): https://console.groq.com — free tier (OpenAI-compatible API)
 - **OpenRouter**: https://openrouter.ai — free models including Llama, DeepSeek, Gemma
 - **Google Gemini**: https://aistudio.google.com — free tier
 - **Ollama** (local): https://ollama.com — run models locally, no API key
@@ -30,7 +30,7 @@ Create a `.env` file (or export these):
 ```bash
 # Required for real provider
 GROQ_API_KEY=gsk_...          # from Groq console
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=groq/gpt-oss-120b
 
 # Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
 VILLAGE_PROVIDER=groq
@@ -70,10 +70,10 @@ Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator:
 
 ### 6. Release Gate with a free model
 
-Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
+Prove the system passes its own quality bar with Groq:
 
 ```bash
-GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile \
+GROQ_API_KEY=gsk_... GROQ_MODEL=groq/gpt-oss-120b \
   node eval/run.mjs --provider=groq --outcome
 ```
 
