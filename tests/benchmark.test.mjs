@@ -3,9 +3,11 @@ import assert from 'node:assert';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts, collectBenchmarkArtifacts } from '../lib/evaluation/benchmark.mjs';
-import { ArtifactStore } from '../lib/evaluation/artifact-store.mjs';
+import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts, collectBenchmarkArtifacts, buildGradingText } from '../lib/evaluation/benchmark.mjs';
+import { ArtifactStore, artifactStore } from '../lib/evaluation/artifact-store.mjs';
 import { runTool } from '../lib/tools.mjs';
+import { orchestrate } from '../lib/orchestrator.mjs';
+import { Store } from '../lib/store.mjs';
 
 test('BenchmarkTask grades code task correctly', async () => {
   const task = new BenchmarkTask({
@@ -184,4 +186,67 @@ test('write_artifact tool writes into the run artifact store and refuses unsafe 
   assert.strictEqual(await store.readArtifact('run-write-1', 'process_data.py'), 'def f():\n    return 1\n');
   await assert.rejects(runTool('write_artifact', { name: '../evil.py', content: 'x' }, ctx, { role: 'builder' }), /unsafe artifact name/);
   await assert.rejects(runTool('write_artifact', { name: 'ok.py', content: 'x' }, {}, { role: 'builder' }), /requires artifactStore and runId/);
+});
+
+// Full pathway: orchestrator executes write_artifact steps, emits
+// metadata-only artifacts on message_end, the benchmark collector copies
+// the real bytes from the server run dir, and the grader passes on the
+// collected contents. The plan is seeded via checkpoint so the mock
+// provider only stands in for scout/reviewer/critic, never for execution.
+test('orchestrator write_artifact -> message_end metadata -> collector -> grading (e2e)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'av-e2e-bench-'));
+  const store = new Store(join(dir, 'state.json'));
+  await store.load();
+  const runId = 'e2e-artifact-run-1';
+  const benchRunId = 'e2e-artifact-bench-1';
+  const impl = 'def monthly_totals_by_category(rows):\n    totals = {}\n    return totals\n';
+  const testFile = 'from process_data import monthly_totals_by_category\ndef test_empty():\n    assert monthly_totals_by_category([]) == {}\n';
+  await store.saveCheckpoint(runId, 'plan', {
+    planText: '{"steps":[{"tool":"write_artifact"},{"tool":"write_artifact"}]}',
+    steps: [
+      { tool: 'write_artifact', args: { name: 'process_data.py', content: impl, contentType: 'text/x-python' } },
+      { tool: 'write_artifact', args: { name: 'test_process_data.py', content: testFile, contentType: 'text/x-python' } },
+    ],
+  });
+  try {
+    const events = [];
+    for await (const evt of orchestrate({
+      message: 'Write process_data.py with tests in test_process_data.py',
+      provider: 'mock', user: 'bench-e2e', store, runId, resume: true,
+    })) events.push(evt);
+
+    const messageEnd = events.filter((e) => e.type === 'message_end').at(-1);
+    assert.ok(messageEnd, 'message_end emitted');
+    assert.equal(messageEnd.artifacts?.length, 2, `expected 2 artifacts, got ${JSON.stringify(messageEnd.artifacts)}`);
+    for (const a of messageEnd.artifacts) {
+      assert.equal(a.content, undefined, 'orchestrator contract: metadata only, no inline content');
+      assert.equal(typeof a.sha256, 'string');
+    }
+    // Real bytes landed under the server run id via the tool.
+    assert.equal(await artifactStore.readArtifact(runId, 'process_data.py'), impl);
+
+    const task = DEFAULT_BENCHMARK.getTask('py-data-process');
+    const artifacts = await collectBenchmarkArtifacts({
+      runId: benchRunId,
+      serverRunId: runId,
+      messageEndArtifacts: messageEnd.artifacts,
+      text: messageEnd.content ?? '',
+      expectedArtifacts: task.expectedArtifacts,
+    });
+    assert.equal(artifacts.length, 2);
+    assert.equal(await artifactStore.readArtifact(benchRunId, 'process_data.py'), impl);
+    assert.equal(await artifactStore.readArtifact(benchRunId, 'test_process_data.py'), testFile);
+
+    const contents = await Promise.all(artifacts.map((a) => artifactStore.readArtifact(benchRunId, a.name)));
+    const grading = task.grade({
+      text: buildGradingText(messageEnd.content ?? '', artifacts, contents),
+      artifacts,
+      tools: events.filter((e) => e.type === 'tool_result' || e.type === 'tool_error'),
+      steps: 2,
+    });
+    assert.equal(grading.pass, true, grading.reasons.join('; '));
+  } finally {
+    await artifactStore.deleteRun(runId).catch(() => {});
+    await artifactStore.deleteRun(benchRunId).catch(() => {});
+  }
 });
