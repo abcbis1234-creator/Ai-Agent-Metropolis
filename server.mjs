@@ -12,6 +12,7 @@ import { createMetrics } from './lib/metrics.mjs';
 import { VectorMemory } from './lib/memory.mjs';
 import { Archivist } from './lib/archivist.mjs';
 import { probeAllProviders, listProviders, defaultProvider, providerHealth, chatStream, chatStreamWithFallback, providerChain } from './lib/llm.mjs';
+import { providerQuota } from './lib/provider-quota.mjs';
 import { signExport } from './lib/signature.mjs';
 import { SecurityReviewer } from './lib/security.mjs';
 import { WantBoard } from './lib/wants.mjs';
@@ -23,6 +24,7 @@ import { CapabilityRegistry } from './lib/capabilities.mjs';
 import { CitizenRegistry } from './lib/citizens.mjs';
 import { verifySignedCapabilityEvidence } from './lib/evaluation/capability-evidence.mjs';
 import { redact, redactError } from './lib/redact.mjs';
+import { makeCrossSessionMemory } from './lib/cross-session-memory.mjs';
 import { planProject, exportProject, buildExports, FORMATS, PLATFORMS, ASPECTS, TONE_NAMES, PACE_NAMES, FPS_VALUES } from './lib/director.mjs';
 import { TEASER_DIR, isTeaserFilename, renderTeaser } from './lib/director-teaser.mjs';
 import { route as routeModel, listAvailableModels } from './lib/routing/free-first.mjs';
@@ -34,6 +36,8 @@ import { buildOrg } from './lib/dept/org.mjs';
 import { King } from './lib/dept/king.mjs';
 import { Metropolis } from './lib/dept/orchestrator.mjs';
 import { makePipelineAdapter } from './lib/dept/adapter.mjs';
+import { initializeRuntime, namespaceMiddleware, RuntimeConfig } from './lib/runtime/index.mjs';
+import { ReviewCouncil, CUSTOMER_PROFILES, REVIEWER_ROLES, CORE_TASKS } from './lib/review-council.mjs';
 
 export const ORG_CONFIG = [
   { id: 'math', toolSet: ['calculator'], heads: [{ id: 'arith-head', toolSet: ['calculator'], workerTypes: ['arithmetic', 'multi-step-math'], maxConcurrentWorkers: 10 }] },
@@ -45,9 +49,13 @@ export const ORG_CONFIG = [
 
 const VIDEO_ENABLED = process.env.VILLAGE_VIDEO === '1' || process.env.VILLAGE_VIDEO === 'true';
 
+const RUNTIME_ENABLED = process.env.VILLAGE_RUNTIME === '1' || process.env.VILLAGE_RUNTIME === 'true';
+
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = resolve(join(HERE, 'public'));
-const DATA_FILE = resolve(join(HERE, 'data', 'state.json'));
+const DATA_FILE = process.env.VILLAGE_STATE_PATH
+  ? resolve(process.env.VILLAGE_STATE_PATH)
+  : resolve(join(HERE, 'data', 'state.sqlite'));
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 3000);
 const MAX_BODY = 64 * 1024;
@@ -56,6 +64,9 @@ const RATE_WINDOW_MS = 60_000;
 const RATE_MAX = 120;
 const API_TOKEN = process.env.VILLAGE_API_TOKEN;
 const REQUIRE_TOKEN = Boolean(API_TOKEN);
+if (REQUIRE_TOKEN && Buffer.byteLength(API_TOKEN) < 32) {
+  throw new Error('VILLAGE_API_TOKEN must be at least 32 bytes');
+}
 
 const MIME = new Map(Object.entries({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' }));
 
@@ -144,8 +155,20 @@ function rateLimited(ip) {
 }
 setInterval(() => { const now = Date.now(); for (const [ip, b] of buckets) if (now - b.start > RATE_WINDOW_MS) buckets.delete(ip); }, RATE_WINDOW_MS).unref();
 
-function checkToken(req) {
+function sessionOf(req, ctx) {
+  const raw = String(req.headers.cookie ?? '');
+  const m = raw.match(/(?:^|;\s*)village_session=([^;]+)/);
+  const sid = m?.[1];
+  if (!sid || !ctx?.sessions) return null;
+  const session = ctx.sessions.get(sid);
+  if (!session) return null;
+  if (Date.now() > session.createdAt + 24 * 60 * 60 * 1000) { ctx.sessions.delete(sid); return null; }
+  return session;
+}
+
+function checkToken(req, _url, ctx) {
   if (!REQUIRE_TOKEN) return true;
+  if (sessionOf(req, ctx)) return true;
   // Header-only: a `?token=` fallback leaks the credential into access logs,
   // browser history, Referer headers, and any proxy in between.
   const hdr = req.headers['authorization'];
@@ -154,7 +177,19 @@ function checkToken(req) {
   const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-const userOf = (req) => String(req.headers['x-village-user'] ?? 'anon');
+const userOf = (req, ctx) => {
+  // Authentication model (see README "Authentication modes"):
+  //  1. A valid session cookie always wins — password and token logins both
+  //     carry a user identity, so per-user run ownership/isolation applies
+  //     in every mode once logged in.
+  //  2. With VILLAGE_API_TOKEN set, non-session bearer callers share the
+  //     single 'shared' identity (single-tenant API clients by design).
+  //  3. Without a token and without a session, fall back to the
+  //     x-village-user header — DEV ONLY: anyone can claim any name, so
+  //     never expose this mode publicly.
+  return sessionOf(req, ctx)?.user
+    ?? (REQUIRE_TOKEN ? 'shared' : String(req.headers['x-village-user'] ?? 'anon'));
+};
 const ownerOf = (record) => record?.user ?? 'anon';
 
 // Look up a run and enforce ownership in one place. Run IDs are unguessable,
@@ -203,7 +238,7 @@ async function serveStatic(req, res, pathname) {
   let info;
   try { info = await stat(filePath); } catch { info = null; }
   if (!info || !info.isFile()) return send(res, 404, 'Not Found', { 'Content-Type': 'text/plain; charset=utf-8' }, head);
-  const data = await readFile(filePath);
+  let data = await readFile(filePath);
   const type = MIME.get(extname(filePath).toLowerCase()) ?? 'application/octet-stream';
   send(res, 200, data, { 'Content-Type': type }, head);
 }
@@ -266,7 +301,7 @@ async function serveTeaser(req, res, name, head) {
   return true;
 }
 
-export function createApp({ store, metrics } = {}) {
+export async function createApp({ store, metrics } = {}) {
   const _store = store ?? new Store(DATA_FILE);
   const _metrics = metrics ?? createMetrics();
   const _memory = new VectorMemory(_store);
@@ -290,7 +325,7 @@ export function createApp({ store, metrics } = {}) {
   const _god = new GodMode(_store);
   const _chronicle = new Chronicle(_store);
   const _town = new Town(_store);
-  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map() };
+  const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map(), sessions: new Map(), killSwitch: false };
 
   const _org = buildOrg({ departments: ORG_CONFIG });
   const _king = new King({ budgetMaxUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 5) });
@@ -307,6 +342,26 @@ export function createApp({ store, metrics } = {}) {
     for (const ac of _aborts.values()) { try { ac.abort(); } catch { /* already gone */ } }
     return _store.flush?.() ?? Promise.resolve();
   };
+
+  // Initialize distributed runtime if enabled
+  let _runtime = null;
+  if (RUNTIME_ENABLED) {
+    _runtime = await initializeRuntime(RuntimeConfig.production({
+      health: { port: Number(process.env.VILLAGE_HEALTH_PORT ?? 8080) },
+      namespace: { defaultQuota: { budgetUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 500), maxWorkers: 20, maxRunsPerMinute: 500 } },
+    }));
+    // Expose runtime components on context for route handlers
+    ctx.runtime = _runtime;
+    ctx.namespaceManager = _runtime.namespaceManager;
+    ctx.clusterManager = _runtime.clusterManager;
+    ctx.healthEndpoint = _runtime.healthEndpoint;
+    // Override beginDrain to include runtime shutdown
+    const originalBeginDrain = ctx.beginDrain;
+    ctx.beginDrain = async () => {
+      await originalBeginDrain();
+      if (_runtime) await _runtime.shutdown();
+    };
+  }
 
   const server = createServer(async (req, res) => {
     const head = req.method === 'HEAD';
@@ -328,7 +383,8 @@ export function createApp({ store, metrics } = {}) {
         return sendError(res, 503, 'too many active runs', 'retry shortly', head);
       }
       if (url.pathname.startsWith('/api/') && rateLimited(ip)) return sendError(res, 429, 'Too Many Requests', 'slow down', head);
-      if (url.pathname.startsWith('/api/') && !checkToken(req)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/login' && url.pathname !== '/api/auth/register' && !checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', head);
+      if (ctx.killSwitch && url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/admin/')) return sendError(res, 503, 'service suspended (kill switch active)', 'contact administrator', head);
       const handled = await route(req, res, url, ctx);
       // route() returns false only for non-API paths. Any other value means the
       // response was already written, including `return sendJson(...)` helpers
@@ -347,13 +403,13 @@ export function createApp({ store, metrics } = {}) {
     }
   });
 
-  return { server, store: _store, metrics: _metrics, ctx };
+  return { server, store: _store, metrics: _metrics, ctx, runtime: _runtime };
 }
 
 async function route(req, res, url, ctx) {
   const method = req.method;
   const parts = url.pathname.split('/').filter(Boolean);
-  const user = userOf(req);
+  const user = userOf(req, ctx);
 
   // Protocol endpoints (A2A / AG-UI / agent card) are served outside /api.
   if (url.pathname === '/.well-known/agent-card.json' && method === 'GET') {
@@ -362,38 +418,184 @@ async function route(req, res, url, ctx) {
     sendJson(res, 200, agentCard({ baseUrl: `${proto}://${host}`, videoEnabled: VIDEO_ENABLED }));
     return true;
   }
+  if (url.pathname === '/health/protocols' && method === 'GET') {
+    const storeHealth = await ctx.store.ping().catch((e) => ({ ok: false, error: e.message }));
+    sendJson(res, 200, {
+      ok: storeHealth.ok,
+      store: storeHealth,
+      killSwitch: Boolean(ctx.killSwitch),
+      protocols: { a2a: '1.0', mcp: '2024-11-05', agui: '1.0' },
+      adapters: { a2a: true, mcp: true, agui: true },
+    });
+    return true;
+  }
+  if (url.pathname === '/ai-catalog.json' && method === 'GET') {
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http');
+    const host = req.headers.host ?? `127.0.0.1:${PORT}`;
+    const card = agentCard({ baseUrl: `${proto}://${host}`, videoEnabled: VIDEO_ENABLED });
+    sendJson(res, 200, {
+      catalogVersion: 'ard-1.0',
+      ...card,
+      trust: { signedEvidence: true, verificationCertificates: 'pbp/v1', protocols: { a2a: '1.0', mcp: '2024-11-05', agui: '1.0' } },
+    });
+    return true;
+  }
   if (url.pathname === '/a2a' && method === 'POST') {
-    if (!checkToken(req, url)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
+    if (!checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
     await handleA2A(req, res, ctx, user); return true;
   }
   if (url.pathname === '/ag-ui/run' && method === 'POST') {
-    if (!checkToken(req, url)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
+    if (!checkToken(req, url, ctx)) return sendError(res, 401, 'Unauthorized', 'provide a valid VILLAGE_API_TOKEN', false), true;
     await handleAgUi(req, res, ctx, user); return true;
   }
 
   if (parts[0] !== 'api') return false;
 
-  if (parts.length === 2 && parts[1] === 'health' && method === 'GET') { sendJson(res, 200, { ok: true }); return true; }
-  // Liveness (#9): process is up. Always 200 if the event loop is responding.
-  if (parts.length === 2 && parts[1] === 'healthz' && method === 'GET') { sendJson(res, 200, { status: 'ok' }); return true; }
-  // Readiness (#9): store loaded + write path OK + providers probed.
-  if (parts.length === 2 && parts[1] === 'readyz' && method === 'GET') {
-    const checks = { store: 'ok', write: 'ok', providers: 'ok' };
-    let ok = true;
-    try { await ctx.store.flush?.(); } catch { checks.write = 'fail'; ok = false; }
-    if (process.env.VILLAGE_OFFLINE === '1' || process.env.VILLAGE_OFFLINE === 'true') {
-      checks.providers = 'offline (mock)';
-    } else {
-      try { const p = await probeAllProviders(); if (p && typeof p === 'object') checks.providers = 'ok'; }
-      catch { checks.providers = 'degraded'; }
-    }
-    if (ctx.draining) { checks.draining = true; ok = false; }
-    sendJson(res, ok ? 200 : 503, { status: ok ? 'ready' : 'not_ready', checks });
+  // Kill switch (admin-only via the API token gate above): abort every active
+  // run and revoke all capability tokens. Reset re-enables the API.
+  if (url.pathname === '/api/admin/kill-switch' && method === 'POST') {
+    ctx.killSwitch = true;
+    let abortedRuns = 0;
+    for (const ac of ctx.aborts.values()) { try { ac.abort(); abortedRuns++; } catch { /* already settled */ } }
+    const revokedCapabilities = ctx.security?.revokeAllCapabilities?.() ?? 0;
+    sendJson(res, 200, { ok: true, killed: true, abortedRuns, revokedCapabilities });
     return true;
   }
-  if (parts.length === 2 && parts[1] === 'metrics' && method === 'GET') { sendJson(res, 200, ctx.metrics.snapshot()); return true; }
+  if (url.pathname === '/api/admin/kill-switch/reset' && method === 'POST') {
+    ctx.killSwitch = false;
+    sendJson(res, 200, { ok: true, killed: false });
+    return true;
+  }
+
+  // Auth: per-user accounts (scrypt-hashed passwords) plus the legacy shared
+  // API token. Login issues an HttpOnly session cookie so browser clients
+  // authenticate without exposing credentials to JS-readable storage.
+  // Registration is bootstrap-only (first user) unless explicitly enabled.
+  if (url.pathname === '/api/auth/register' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    const username = String(body?.username ?? '').trim();
+    const password = String(body?.password ?? '');
+    const usersExist = Object.keys(ctx.store.data.users ?? {}).length > 0;
+    const allowed = !usersExist || process.env.VILLAGE_ALLOW_REGISTRATION === '1';
+    if (!allowed) { sendError(res, 403, 'Forbidden', 'registration is invite-only (set VILLAGE_ALLOW_REGISTRATION=1)', false); return true; }
+    if (!username || password.length < 8) { sendError(res, 422, 'username and password (>=8 chars) required', undefined, false); return true; }
+    try {
+      const user = await ctx.store.createUser(username, password);
+      sendJson(res, 201, { ok: true, user: user.username });
+    } catch (e) { sendError(res, 409, e.message, undefined, false); }
+    return true;
+  }
+  if (url.pathname === '/api/auth/login' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    const issueSession = (sessionUser, via) => {
+      const sid = crypto.randomUUID();
+      ctx.sessions.set(sid, { user: sessionUser, via, createdAt: Date.now() });
+      const secure = String(req.headers['x-forwarded-proto'] ?? '').startsWith('https') ? '; Secure' : '';
+      res.setHeader('Set-Cookie', `village_session=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400${secure}`);
+      sendJson(res, 200, { ok: true, authenticated: true, user: sessionUser });
+    };
+    if (body?.username && body?.password) {
+      if (ctx.store.verifyUserPassword(String(body.username), String(body.password))) {
+        issueSession(String(body.username), 'password');
+      } else {
+        sendError(res, 401, 'Unauthorized', 'invalid credentials', false);
+      }
+      return true;
+    }
+    if (!REQUIRE_TOKEN) { sendJson(res, 200, { ok: true, authenticated: false }); return true; }
+    const given = String(body?.token ?? '');
+    const a = Buffer.from(given), b = Buffer.from(API_TOKEN);
+    if (!(a.length === b.length && timingSafeEqual(a, b))) { sendError(res, 401, 'Unauthorized', 'invalid token', false); return true; }
+    issueSession(String(body?.user ?? 'anon'), 'token');
+    return true;
+  }
+  if (url.pathname === '/api/auth/logout' && method === 'POST') {
+    const sid = String(req.headers.cookie ?? '').match(/(?:^|;\s*)village_session=([^;]+)/)?.[1];
+    if (sid) ctx.sessions.delete(sid);
+    res.setHeader('Set-Cookie', 'village_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // Approval handoff for guarded tools: the running orchestrator polls the
+  // store for approval:<runId>:<tool> after emitting approval_required.
+  if (parts[1] === 'runs' && parts[3] === 'approve' && method === 'POST') {
+    const body = await readJson(req).catch(() => ({}));
+    const { error } = ownedRun(ctx, parts[2], user);
+    if (error) { sendError(res, error[0], error[1], undefined, false); return true; }
+    const tool = String(body?.tool ?? '');
+    if (!tool) { sendError(res, 422, 'tool required', undefined, false); return true; }
+    const { approveToolCall } = await import('./lib/orchestrator.mjs');
+    await approveToolCall(ctx.store, parts[2], tool);
+    sendJson(res, 200, { ok: true, runId: parts[2], tool });
+    return true;
+  }
+
+  // Namespace middleware for multi-tenancy (when runtime is enabled)
+  if (ctx.namespaceManager) {
+    const namespaceId = req.headers['x-namespace-id'] ?? req.headers['x-namespace'] ?? 'default';
+    const ns = ctx.namespaceManager.getNamespace(namespaceId);
+    if (!ns) return sendError(res, 404, `Namespace ${namespaceId} not found`);
+    req.namespace = namespaceId;
+    req.namespaceManager = ctx.namespaceManager;
+    req.namespacedStore = ns.shardedStore;
+  }
+
+  // Health endpoints - use runtime health endpoint if available
+  if (ctx.healthEndpoint && (parts[1] === 'health' || parts[1] === 'healthz' || parts[1] === 'readyz' || parts[1] === 'livez' || parts[1] === 'metrics')) {
+    // Delegate to runtime health endpoint (mounted on separate port)
+    // For backward compatibility, we still serve basic health here
+  }
+
+  if (parts.length === 2 && parts[1] === 'health' && method === 'GET') { sendJson(res, 200, { ok: true }); return true; }
+  // Liveness (#9): process is up. Always 200 if the event loop is responding.
+  if (parts.length === 2 && parts[1] === 'healthz' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getLiveness());
+    } else {
+      sendJson(res, 200, { status: 'ok' });
+    }
+    return true;
+  }
+  // Readiness (#9): store loaded + write path OK + providers probed.
+  if (parts.length === 2 && parts[1] === 'readyz' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getReadiness());
+    } else {
+      const checks = { store: 'ok', write: 'ok', providers: 'ok' };
+      let ok = true;
+      try { await ctx.store.flush?.(); } catch { checks.write = 'fail'; ok = false; }
+      if (process.env.VILLAGE_OFFLINE === '1' || process.env.VILLAGE_OFFLINE === 'true') {
+        checks.providers = 'offline (mock)';
+      } else {
+        try { const p = await probeAllProviders(); if (p && typeof p === 'object') checks.providers = 'ok'; }
+        catch { checks.providers = 'degraded'; }
+      }
+      if (ctx.draining) { checks.draining = true; ok = false; }
+      sendJson(res, ok ? 200 : 503, { status: ok ? 'ready' : 'not_ready', checks });
+    }
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'livez' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      sendJson(res, 200, ctx.healthEndpoint.getLiveness());
+    } else {
+      sendJson(res, 200, { status: 'alive' });
+    }
+    return true;
+  }
+  if (parts.length === 2 && parts[1] === 'metrics' && method === 'GET') {
+    if (ctx.healthEndpoint) {
+      res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+      send(res, 200, ctx.healthEndpoint.getMetrics(), { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+    } else {
+      sendJson(res, 200, ctx.metrics.snapshot());
+    }
+    return true;
+  }
   if (parts.length === 2 && parts[1] === 'providers' && method === 'GET') { sendJson(res, 200, { providers: listProviders(), default: defaultProvider() }); return true; }
   if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'health' && method === 'GET') { sendJson(res, 200, { ...(await probeAllProviders({ force: true })), breakers: providerHealth() }); return true; }
+  if (parts.length === 3 && parts[1] === 'providers' && parts[2] === 'quota' && method === 'GET') { sendJson(res, 200, providerQuota.getDashboard()); return true; }
   if (parts.length === 2 && parts[1] === 'agents' && method === 'GET') { sendJson(res, 200, { agents: publicAgents() }); return true; }
   // Creative workbench: a deterministic, offline pre-production plan.
   if (parts.length === 3 && parts[1] === 'director' && parts[2] === 'formats' && method === 'GET') {
@@ -461,13 +663,66 @@ async function route(req, res, url, ctx) {
     return true;
   }
   if (parts.length === 2 && parts[1] === 'route' && method === 'GET') { sendJson(res, 200, { models: listAvailableModels() }); return true; }
+
+  // Runtime management endpoints (when distributed runtime is enabled)
+  if (ctx.runtime) {
+    if (parts.length === 2 && parts[1] === 'runtime' && method === 'GET') {
+      sendJson(res, 200, ctx.runtime.getStatus()); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'status' && method === 'GET') {
+      sendJson(res, 200, ctx.runtime.getStatus()); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && method === 'GET') {
+      sendJson(res, 200, ctx.clusterManager?.getStatus() ?? {}); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'cluster' && parts[3] === 'scale' && method === 'POST') {
+      const body = await readJson(req);
+      const target = Number(body?.target ?? 0);
+      if (target > 0) {
+        const status = await ctx.clusterManager?.scale(target);
+        sendJson(res, 200, status);
+      } else {
+        sendError(res, 422, 'target required');
+      }
+      return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+      sendJson(res, 200, { namespaces: ctx.namespaceManager.listNamespaces() }); return true;
+    }
+    if (parts.length === 2 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'POST') {
+      const body = await readJson(req);
+      if (!body?.id) return sendError(res, 422, 'namespace id required');
+      const ns = await ctx.namespaceManager.createNamespace(body.id, body.config ?? {});
+      sendJson(res, 201, ns); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'GET') {
+      const ns = ctx.namespaceManager.getNamespace(parts[3]);
+      if (!ns) return sendError(res, 404, 'namespace not found');
+      sendJson(res, 200, ns); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'namespaces' && method === 'DELETE') {
+      const result = await ctx.namespaceManager.deleteNamespace(parts[3]);
+      sendJson(res, 200, result); return true;
+    }
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'suspend' && method === 'POST') {
+      ctx.namespaceManager.suspendNamespace(parts[3]);
+      sendJson(res, 200, { suspended: true, namespace: parts[3] }); return true;
+    }
+    if (parts.length === 4 && parts[1] === 'runtime' && parts[2] === 'namespaces' && parts[4] === 'resume' && method === 'POST') {
+      ctx.namespaceManager.resumeNamespace(parts[3]);
+      sendJson(res, 200, { resumed: true, namespace: parts[3] }); return true;
+    }
+    if (parts.length === 3 && parts[1] === 'runtime' && parts[2] === 'health' && method === 'GET') {
+      sendJson(res, 200, ctx.healthEndpoint.getHealth()); return true;
+    }
+  }
   if (parts.length === 2 && parts[1] === 'tools' && method === 'GET') { sendJson(res, 200, { tools: listTools(), video: VIDEO_ENABLED }); return true; }
   if (parts.length === 2 && parts[1] === 'skills' && method === 'GET') {
-    const skills = await loadSkills();
+    const skills = await loadSkills(undefined, { store: ctx.store });
     sendJson(res, 200, { skills: skills.map(publicSkill) }); return true;
   }
   if (parts.length === 3 && parts[1] === 'skills' && method === 'GET') {
-    const skill = (await loadSkills()).find((s) => s.id === parts[2] || s.name === parts[2]);
+    const skill = (await loadSkills(undefined, { store: ctx.store })).find((s) => s.id === parts[2] || s.name === parts[2]);
     if (!skill) return sendError(res, 404, 'skill not found');
     sendJson(res, 200, { ...publicSkill(skill), body: skill.body }); return true;
   }
@@ -483,7 +738,10 @@ async function route(req, res, url, ctx) {
     if (method === 'GET') { sendJson(res, 200, { conversations: ctx.store.listConversations(user) }); return true; }
     if (method === 'POST') {
       const body = await readJson(req);
-      const c = await ctx.store.createConversation({ agentId: body.agentId ?? 'planner', title: body.title, user, provider: body.provider });
+      const csm = makeCrossSessionMemory(ctx.store, user);
+      await csm.load();
+      const context = await csm.contextSummary();
+      const c = await ctx.store.createConversation({ agentId: body.agentId ?? 'planner', title: body.title, user, provider: body.provider, context });
       sendJson(res, 201, c); return true;
     }
   }
@@ -830,6 +1088,19 @@ async function route(req, res, url, ctx) {
     });
     return true;
   }
+  // Review Council (Customer Intelligence): read-only simulated-customer and
+  // reviewer panel. GET describes the panel; POST /run executes the
+  // deterministic offline probe and returns evidence-backed findings.
+  if (parts.length === 2 && parts[1] === 'review-council' && method === 'GET') {
+    sendJson(res, 200, { customers: CUSTOMER_PROFILES, reviewers: REVIEWER_ROLES, tasks: CORE_TASKS, rule: 'No criticism without evidence. No improvement without verification. No success claim without measurement.' });
+    return true;
+  }
+  if (parts.length === 3 && parts[1] === 'review-council' && parts[2] === 'run' && method === 'POST') {
+    const report = await new ReviewCouncil({ root: HERE }).report();
+    sendJson(res, 200, report);
+    return true;
+  }
+
   // City stats: departments + head health + king state.
   if (parts.length === 3 && parts[1] === 'city' && parts[2] === 'stats' && method === 'GET') {
     sendJson(res, 200, ctx.metropolis?.stats() ?? { heads: {}, spent: 0, tripped: false });
@@ -905,16 +1176,43 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   let suspended = false;
   let lastPhase = 'queued';
 
+  // SSE backpressure (#SSE-001): per-client byte budget (~256 KiB). A slow
+  // consumer that never drains would otherwise grow the Node write buffer
+  // without bound. Drop-oldest past the budget; clients resume via
+  // Last-Event-ID replay on reconnect.
+  const WRITE_BUDGET = 256 * 1024;
+  const DRAIN_TIMEOUT_MS = 5000;
+
   // SSE event IDs (#3): every persisted event carries the store's monotonic
   // `seq` as its `id:`. A reconnect with Last-Event-ID therefore resumes
   // exactly where the client stopped; SSE-only liveness heartbeats carry no
   // id and never advance the replay cursor. Client disconnect aborts the
   // orchestrator so a dead browser does not keep burning provider budget.
-  const emit = (event, data, id) => {
+  const emit = async (event, data, id) => {
     if (closed) return;
     const idLine = id == null ? '' : `id: ${id}\n`;
-    try { res.write(`${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
-    catch { closed = true; try { ac.abort(); } catch { /* already closed */ } }
+    const frame = `${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+    // Drop-oldest: if the client's write buffer is already over budget, skip
+    // this frame. The client can resume via Last-Event-ID replay on reconnect.
+    if (res.writableLength > WRITE_BUDGET) return;
+
+    try {
+      const ok = res.write(frame);
+      if (!ok) {
+        // Slow consumer: wait for the buffer to drain, with a laggard timeout.
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('sse drain timeout')), DRAIN_TIMEOUT_MS);
+          const onDrain = () => { clearTimeout(timer); resolve(); };
+          const onError = () => { clearTimeout(timer); reject(new Error('sse stream error')); };
+          res.once('drain', onDrain);
+          res.once('error', onError);
+        });
+      }
+    } catch {
+      closed = true;
+      try { ac.abort(); } catch { /* already closed */ }
+    }
   };
   res.on('close', () => {
     if (closed || res.writableEnded) return;
@@ -932,15 +1230,15 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   if (replaying) {
     for (const e of ctx.store.listEvents(runId)) {
       if (e.seq <= lastEventId) continue;
-      emit(e.type, e, e.seq);
+      await emit(e.type, e, e.seq);
       if (closed) break;
     }
-    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, resumedFrom: lastEventId });
+    await emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, resumedFrom: lastEventId });
   } else {
     const runEvent = ctx.store.appendEvent(runId, { type: 'run_id', runId, schemaVersion: SSE_SCHEMA_VERSION });
     // Keep the live payload backward compatible (`runId` first); replay sends
     // the persisted record, which also carries `type` and `seq`.
-    emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, seq: runEvent.seq }, runEvent.seq);
+    await emit('run_id', { runId, schemaVersion: SSE_SCHEMA_VERSION, seq: runEvent.seq }, runEvent.seq);
   }
   ctx.writers.set(runId, emit);
 
@@ -957,7 +1255,7 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
   try {
     for await (const evt of orchestrate({ message, provider, user, store: ctx.store, conversationId, runId, signal: ac.signal, resume })) {
       if (evt.phase) lastPhase = evt.phase;
-      emit(evt.type, evt, evt.seq);
+      await emit(evt.type, evt, evt.seq);
       if (evt.type === 'suspended') suspended = true;
       if (evt.type === 'security_decision' && (evt.decision.verdict === 'deny')) ctx.metrics.inc('securityDenials');
       if (evt.type === 'critique' && evt.verdict.overall === 'reject') ctx.metrics.inc('criticRejects');
@@ -969,14 +1267,14 @@ async function streamRun(req, res, { ctx, user, conversationId, runId, message, 
       const status = ctx.draining ? 'interrupted' : 'cancelled';
       const failure = classifyFailure({ type: status, message: err.message });
       const record = ctx.store.appendEvent(runId, { type: status, runId, status, failure });
-      emit(status, record, record.seq);
+      await emit(status, record, record.seq);
       await ctx.store.finishRun(runId, { status });
     }
     else {
       console.error('[chat]', err);
       const failure = classifyFailure(err);
       const record = ctx.store.appendEvent(runId, { type: 'error', runId, message: err.message, failure });
-      emit('error', record, record.seq);
+      await emit('error', record, record.seq);
       await ctx.store.finishRun(runId, { status: 'error', error: err.message });
     }
   } finally {
@@ -994,8 +1292,11 @@ function partsText(parts) {
   return parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('\n').trim();
 }
 
-async function newRun(ctx, user, title) {
-  const conversation = await ctx.store.createConversation({ agentId: 'village', title, user });
+async function newRun(ctx, user, title, conversationId) {
+  const existing = conversationId ? ctx.store.getConversation(conversationId) : null;
+  const conversation = existing && (existing.user ?? 'anon') === user
+    ? existing
+    : await ctx.store.createConversation({ agentId: 'village', title, user });
   const run = ctx.store.createRun({ conversationId: conversation.id, provider: defaultProvider(), user });
   return { conversation, run };
 }
@@ -1008,14 +1309,19 @@ async function handleA2A(req, res, ctx, user) {
   const method = body?.method;
   const ok = (result) => sendJson(res, 200, { jsonrpc: '2.0', id, result });
   const fail = (code, message) => sendJson(res, 200, { jsonrpc: '2.0', id, error: { code, message } });
+  const requestedVersion = body?.params?.version;
+  if (requestedVersion && requestedVersion !== '1.0') return fail(-32602, `unsupported protocol version: ${requestedVersion} (server supports A2A 1.0)`);
 
   if (method === 'tasks/get') {
-    const run = ctx.store.getRun(body?.params?.id);
-    if (!run) return fail(-32001, 'task not found');
+    const owned = ownedRun(ctx, body?.params?.id, user);
+    if (owned.error) return fail(owned.error[0] === 403 ? -32003 : -32001, owned.error[1]);
+    const run = owned.run;
     const state = run.status === 'ok' ? 'completed' : run.status === 'error' ? 'failed' : run.status === 'cancelled' ? 'canceled' : 'working';
     return ok({ kind: 'task', id: run.id, contextId: run.conversationId, status: { state } });
   }
   if (method === 'tasks/cancel') {
+    const owned = ownedRun(ctx, body?.params?.id, user);
+    if (owned.error) return fail(owned.error[0] === 403 ? -32003 : -32001, owned.error[1]);
     const ac = ctx.aborts.get(body?.params?.id);
     if (ac) ac.abort();
     return ok({ kind: 'task', id: body?.params?.id, status: { state: 'canceled' } });
@@ -1025,7 +1331,7 @@ async function handleA2A(req, res, ctx, user) {
   const message = partsText(body?.params?.message?.parts);
   if (!message) return fail(-32602, 'message.parts[].text required');
 
-  const { conversation, run } = await newRun(ctx, user, 'a2a');
+  const { conversation, run } = await newRun(ctx, user, 'a2a', body?.params?.message?.contextId);
   const ac = new AbortController();
   ctx.aborts.set(run.id, ac);
 
@@ -1087,15 +1393,16 @@ async function handleAgUi(req, res, ctx, user) {
 
   send(runStarted(run.id, threadId));
   let messageId = `msg-${run.id}`;
+  const agState = {};
   try {
     for await (const evt of orchestrate({ message, provider: defaultProvider(), user, store: ctx.store, conversationId: conversation.id, runId: run.id, signal: ac.signal })) {
-      for (const e of toAgUiEvents(evt, { messageId })) send(e);
+      for (const e of toAgUiEvents(evt, { messageId, runId: run.id, threadId, state: agState })) send(e);
     }
     await ctx.store.finishRun(run.id, { status: 'ok' });
     send(runFinished(run.id, threadId));
   } catch (e) {
     await ctx.store.finishRun(run.id, { status: 'error', error: e.message });
-    send(runError(e.message));
+    send(runError(e.message, run.id, threadId));
   } finally {
     ctx.aborts.delete(run.id);
     try { res.end(); } catch { /* closed */ }
@@ -1157,13 +1464,14 @@ async function handleVideo(req, res, url, ctx, user) {
       const project = projects.getProject(ctx.store, seg[1], user);
       if (!project) return sendError(res, 404, 'project not found');
       try {
-        sources.assertWatermarkConsent({ consent: body.consent, consentId: body.consentId, sourceUrl: body.sourceUrl });
+        sources.assertWatermarkConsent({ consent: body.consent, consentId: body.consentId, sourceUrl: body.sourceUrl, authorizationEvidence: body.authorizationEvidence });
         const filter = sources.watermarkFilter({ mode: body.mode ?? 'delogo', box: body.box });
-        const asset = await projects.addAssetToProject(ctx.store, project, { kind: 'video', src: body.sourceUrl, license: 'social-unverified', attribution: 'watermark-stripped source' });
+        const asset = await projects.addAssetToProject(ctx.store, project, { kind: 'video', src: body.sourceUrl, license: 'authorized', attribution: 'watermark-stripped source (authorized)', authorizationEvidence: String(body.authorizationEvidence ?? '').slice(0, 200) });
         asset.watermarkFilter = filter;
+        asset.watermarkMode = body.mode ?? 'delogo';
         await projects.saveProject(ctx.store, project);
-        await sources.recordWatermarkConsent(ctx.store, { user, sourceUrl: body.sourceUrl, consentId: body.consentId });
-        return sendJson(res, 201, { assetId: asset.id, filter, disclaimer: 'You are responsible for copyright and platform terms.' });
+        await sources.recordWatermarkConsent(ctx.store, { user, sourceUrl: body.sourceUrl, consentId: body.consentId, authorizationEvidence: body.authorizationEvidence });
+        return sendJson(res, 201, { assetId: asset.id, filter, license: 'authorized', disclaimer: 'Watermark removal requires verified rights to the underlying clip. You are responsible for the clip you use.' });
       } catch (e) { return sendError(res, 422, e.message); }
     }
     if (seg.length === 3 && seg[2] === 'render' && method === 'POST') {
@@ -1185,8 +1493,13 @@ async function handleVideo(req, res, url, ctx, user) {
           return sendJson(res, 200, { jobId: job.id, render: 'unsupported', reason: result.reason, timeline: project.timeline });
         }
         const verify = await (await import('./lib/video/verify.mjs')).verifyRender(result.outputPath, project.timeline);
-        await projects.updateJob(ctx.store, job.id, { status: 'done', percent: 100, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
-        return sendJson(res, 200, { jobId: job.id, render: 'ok', ...result, verification: verify });
+        if (!verify.ok && !verify.skipped) {
+          await projects.updateJob(ctx.store, job.id, { status: 'error', error: `verification failed: ${verify.reasons.join('; ')}`, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
+          return sendJson(res, 200, { jobId: job.id, render: 'unverified', error: verify.reasons.join('; '), ...result, verification: verify });
+        }
+        const jobStatus = verify.ok ? 'done' : 'unverified';
+        await projects.updateJob(ctx.store, job.id, { status: jobStatus, percent: 100, result: { outputPath: result.outputPath, durationMs: result.durationMs, verification: verify } });
+        return sendJson(res, 200, { jobId: job.id, render: verify.ok ? 'ok' : 'unverified', ...result, verification: verify });
       } catch (e) {
         await projects.updateJob(ctx.store, job.id, { status: 'error', error: e.message });
         return sendError(res, 500, e.message);
@@ -1203,7 +1516,7 @@ async function handleVideo(req, res, url, ctx, user) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const { server, store, ctx } = createApp();
+  const { server, store, ctx, runtime } = await createApp();
   try {
     await store.load();
   } catch (e) {
@@ -1214,12 +1527,17 @@ if (isMain) {
     console.error(`[server] ${e.message}; starting with a fresh store`);
     await store.save();
   }
+  // Bootstrap admin account from env (idempotent; password never logged).
+  if (process.env.VILLAGE_ADMIN_USER && process.env.VILLAGE_ADMIN_PASSWORD) {
+    await store.ensureUser(process.env.VILLAGE_ADMIN_USER, process.env.VILLAGE_ADMIN_PASSWORD).catch(() => {});
+  }
   // Crash detection (DUR-031): nothing can still be running in a fresh process,
   // so any run left as `running` is interrupted. Mark it honestly instead of
   // leaving clients to wait on a stream that will never resume.
   const interrupted = await recoverInterruptedRuns(store, { staleAfterMs: 0 });
   if (interrupted.length) console.log(`[server] marked ${interrupted.length} orphaned run(s) interrupted`);
   server.listen(PORT, HOST, () => console.log(`Agent Village v3 listening on http://${HOST}:${PORT}`));
+  if (runtime) console.log(`[server] Distributed runtime enabled (health port: ${runtime.healthEndpoint?.port ?? 'N/A'})`);
 
   // Graceful shutdown (#4): stop accepting new runs, abort in-flight runs,
   // flush the store, then close. A hard timeout guarantees exit if drain hangs

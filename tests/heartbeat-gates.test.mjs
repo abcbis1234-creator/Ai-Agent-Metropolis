@@ -104,7 +104,7 @@ test('orchestrate records heartbeats and checkpoint events', async () => {
 
 test('chat SSE emits a heartbeat event', async () => {
   const store = await freshStore();
-  const { server } = createApp({ store });
+  const { server } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {

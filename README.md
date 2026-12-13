@@ -1,15 +1,94 @@
-# Agent Village
+# Agent Metropolis
 
-An 8-role multi-agent orchestrator. Zero npm dependencies. Runs on Node 20+.
+A multi-agent orchestrator (Agent Village runtime) — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
 
-## Quick start
+## Quick Start
 
-    git clone <repo>
-    cd Agent-Village
-    npm start        # http://127.0.0.1:3000
-    node bin/cli.mjs # CLI REPL
+Get running in under 10 minutes with a free provider (Groq, OpenRouter, Gemini, etc.) or offline with the built-in mock provider.
 
-## The 8 roles
+### 1. Install
+
+```bash
+git clone <repo>
+cd Agent-Village
+npm install   # zero runtime dependencies; installs dev tooling only
+```
+
+### 2. Get a free API key (recommended)
+
+The system works offline with `mock` (deterministic, no network). For real LLM capabilities, get a free key:
+
+- **Groq** (recommended): https://console.groq.com — free tier includes Llama 3.3 70B
+- **OpenRouter**: https://openrouter.ai — free models including Llama, DeepSeek, Gemma
+- **Google Gemini**: https://aistudio.google.com — free tier
+- **Ollama** (local): https://ollama.com — run models locally, no API key
+
+### 3. Configure environment variables
+
+Create a `.env` file (or export these):
+
+```bash
+# Required for real provider
+GROQ_API_KEY=gsk_...          # from Groq console
+GROQ_MODEL=llama-3.3-70b-versatile
+
+# Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
+VILLAGE_PROVIDER=groq
+
+# Optional: offline mode (mock only, no network)
+# VILLAGE_OFFLINE=1
+
+# Optional: require auth on API routes
+# VILLAGE_API_TOKEN=your-secret-token
+```
+
+### 4. Run the server
+
+```bash
+npm start        # http://127.0.0.1:3000
+npm run dev      # watch mode (auto-restart on change)
+```
+
+Open `http://127.0.0.1:3000` for the web UI, or `http://127.0.0.1:3000/director.html` for the creative workbench.
+
+### 5. Prove it works — Smoke Test
+
+Run the end-to-end smoke test. It sends a verifiable task ("compute 2+2 with the calculator") through the full 8-role pipeline and asserts the correct answer.
+
+```bash
+# With mock provider (offline, no key needed)
+npm run smoke-test
+
+# With Groq (real free provider)
+GROQ_API_KEY=gsk_... npm run smoke-test -- --provider=groq
+
+# With a specific category
+npm run smoke-test -- --provider=groq --category=coding
+```
+
+Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator: true`.
+
+### 6. Release Gate with a free model
+
+Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
+
+```bash
+GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile \
+  node eval/run.mjs --provider=groq --outcome
+```
+
+This runs the golden suite with outcome rubrics and reports pass@1. A green result means the system reliably completes real tasks with a free model.
+
+### 7. Full verification
+
+```bash
+npm run verify   # lint + tests + evals + Eval Card + evaluator audit
+```
+
+---
+
+
+## Roles
 
 | Layer | Role | Does |
 |---|---|---|
@@ -68,16 +147,18 @@ When `ffmpeg` is missing, render returns `{ render: "unsupported", timeline }` s
 - `POST /ag-ui/run` — AG-UI typed event stream (`RUN_STARTED`, `TEXT_MESSAGE_*`, `TOOL_CALL_*`, `STATE_*`, `RUN_FINISHED`).
 - `node bin/mcp-server.mjs` — MCP server over stdio exposing the village tools to MCP hosts.
 
-## Competitive upgrades
+## Harness evolution (GEPA)
 
-Recent work informed by public ChatGPT, Claude, Gemini, and DeepSeek patterns:
+`lib/evolution/` implements review-gated harness evolution in the GEPA style: read failing traces, diagnose the failure class, propose a prompt patch, A/B it against the frozen eval on held-out fixtures, and require a human before activation.
 
-- **Gemini and DeepSeek providers** with streaming support, including DeepSeek reasoning-content deltas.
-- **Filesystem skills** (`skills/*/SKILL.md`) ranked per request and injected into planning; see `GET /api/skills`.
-- **Memory controls** for listing, editing, exporting, and forgetting memories.
-- **Conversation forking** for branching a thread without losing the original.
+- `POST /api/city/evolve` — run one evolution pass (`{ provider?, limit? }`). Returns `pending_review` only if the benchmark gate passes (`delta > 2× variance` and `delta >= 0.02`); otherwise `gate_failed` and the patch is auto-rejected.
+- `GET /api/city/evolve` — patch inventory (active / pending / rejected / superseded / rolled_back).
+- `POST /api/city/evolve/:id/review` — `{ decision: "approve" | "reject", note? }`. Approval activates the patch and supersedes older active patches for that role.
+- `POST /api/city/evolve/:id/rollback` — deactivate an active patch.
 
-See [`COMPETITIVE_RESEARCH.md`](COMPETITIVE_RESEARCH.md) for sources, findings, and the remaining backlog.
+Guardrails: patches may only target `planner`, `scout`, `reviewer`, or `critic`; the security reviewer, builder, and tool registration are structurally excluded (enforced on write **and** on read). Patch text is rejected if it mentions security, approvals, capability tokens, sandboxes, or disabling rules, and the orchestrator only reads overrides for allowed roles. Patches live in `data/harness-patches.json` (override with `VILLAGE_HARNESS_FILE`), never in the production pipeline or the security layer.
+
+With the `mock` provider the gate correctly reports `delta: 0` and rejects — no free passes. Real prompt deltas require a real provider.
 
 ## Improvement catalog
 
@@ -109,9 +190,6 @@ Phase C (the impasse protocol) is not part of this branch.
     npm run lc:citizen  -- --gen 0 --seed 1
     npm run lc:score    -- --gen 0 --seed 1 --seeds 1,2,3
     npm run lc:finalize -- --gen 0 --seed 1
-    npm run lc:verify
-
-    # after scoring and finalizing three seeds of the candidate generation
     npm run lc:verdict -- --gen 1 --baseline 0
 
 `--root <dir>` moves the whole runtime (ledger, runs, ratings). Use a separate root
@@ -235,6 +313,8 @@ every declared expectation. See
 - `POST /api/capabilities` — propose a candidate capability; approval is reserved for the trusted evaluation path
 - `POST /api/conversations/:id/fork` — fork a conversation
 - `GET/POST /api/knowledge` / `POST /api/feedback`
+- `GET /api/review-council` — Customer Intelligence panel definition (4 simulated customers, 6 read-only reviewers, 7 core tasks)
+- `POST /api/review-council/run` — run the deterministic offline council probe; returns prioritised, evidence-backed findings
 - `GET /api/director/formats` — Director presets and export formats
 - `POST /api/director/plan` — brief → storyboard, timeline, captions, exports
 - `POST /api/director/export` — reflow an edited plan → download descriptor
@@ -273,6 +353,19 @@ every declared expectation. See
 - `npm run verdict:ledger` / `verdict:citizen` — Living City acceptance suites
 - `npm run verify` — lint + tests + catalog + both evals + Eval Card + evaluator audit
 
+## Review Council (Customer Intelligence)
+
+`lib/review-council.mjs` implements the simulated-customer + independent-reviewer system described in [docs/METROPOLIS_REVIEW_COUNCIL.md](docs/METROPOLIS_REVIEW_COUNCIL.md). Central rule: **No criticism without evidence. No improvement without verification. No success claim without measurement.** Findings without evidence are rejected by `validateFinding()`; synthesis dedupes and prioritises by severity × confidence; improvement is only claimed from a measured task-completion delta (`measureImprovement`).
+
+```bash
+npm run council        # prioritised markdown report (deterministic, offline)
+npm run council:json   # same, as JSON
+```
+
+The default probe checks real artifacts (README Quick Start, npm scripts, citizen/security modules, tests, routes) — it reports only what it observed. Inject a `runTask(customer, task, ctx)` runner into `ReviewCouncil` to drive the panel with live LLM customers. Reviewers are read-only: they propose findings, never merge code or approve their own fixes. Simulated feedback is not proof of market demand; real users must validate findings.
+
+Related upgrades: signed capability tokens (`lib/security.mjs`, HMAC `v1.` tokens with scope/resource/expiry; set `VILLAGE_CAPABILITY_SECRET` in production), OpenRouter as a free-tier provider (`OPENROUTER_API_KEY`), epistemic dependency walks with `POTENTIALLY_STALE` planner warnings (`lib/archivist.mjs`), AdaMAST trace diagnosis emitted as `trace_diagnosis` events with verbatim evidence (`lib/orchestrator.mjs`), and ephemeral git worktrees (`lib/worktree.mjs` — `agent-run/<runId>` branches; squash-merge requires a named verifier attestation).
+
 ## Upgrade backlog
 
 [`docs/ideas/`](docs/ideas/README.md) contains 1,040 researched upgrade ideas across
@@ -301,3 +394,22 @@ query-string tokens are not accepted. Signed run exports require
 - Deterministic L1 security gate on every tool call (allow-list + strict schema + hard-deny patterns)
 - `textContent`-only DOM rendering
 - Loopback-only bind by default
+
+### Authentication modes
+
+Three modes, in priority order (session cookie always wins):
+
+1. **Session login** (password accounts, or `POST /api/auth/login` with the
+   API token + `user`) — requests carry that user's identity; runs and
+   conversations are isolated per user (`ownedRun` 403s cross-user access).
+   This is the mode to use for multi-user deployment.
+2. **Bearer token** (`VILLAGE_API_TOKEN`, no session) — valid credential,
+   but a single shared operator identity (`shared`): bearer-only callers
+   can access each other's runs. Single-tenant API clients only.
+3. **Header fallback** (`x-village-user`, only when no token is configured)
+   — anyone can claim any user name. **Development only; never expose
+   publicly.** Without a token or session, identity is `anon`.
+
+Public multi-user deployment therefore requires the token set *and*
+per-user sessions (mode 1); modes 2–3 do not provide user isolation.
+Pinned by `tests/auth-model.test.mjs`.

@@ -7,6 +7,19 @@ test('extracts JSON from a markdown fence', () => {
   assert.equal(v.steps[0].tool, 'calculator');
 });
 
+test('extractJson fast-path returns already-valid JSON unchanged', () => {
+  const input = '{"steps":[{"tool":"calculator","args":{"expression":"2+2"}}]}';
+  const v = extractJson(input);
+  assert.equal(v.steps[0].tool, 'calculator');
+  assert.deepEqual(v, JSON.parse(input));
+});
+
+test('extractJson fast-path handles markdown-fenced valid JSON', () => {
+  const v = extractJson('```json\n{"a":1,"b":[1,2,3]}\n```');
+  assert.equal(v.a, 1);
+  assert.deepEqual(v.b, [1, 2, 3]);
+});
+
 test('repairs trailing commas and comments', () => {
   const v = extractJson('{"a":1, /* note */ "b":[1,2,],}');
   assert.equal(v.a, 1);

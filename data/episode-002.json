@@ -1,0 +1,941 @@
+{
+  "title": "In This City — Pilot 002: Proof",
+  "audio_script": "In this city no citizen may call itself an expert without proof. Metri arrived in the square with one small dream and a notebook. He wanted everyone to know he was a real Python engineer. But the critic was watching from beside the fountain. The critic smiled and asked one quiet question. Show me your proof said the critic very calmly. So Metri opened his notebook and solved challenge after challenge. Each answer was checked before it entered the town memory. Slowly the square filled with people who came to watch. Suddenly the critic raised one hand and silence fell. The critic nodded and stamped the certificate with a smile. From that day nobody in town asked Metri for titles. Because here skill is not claimed it is earned every day. And Metri kept learning one verified step at a time.",
+  "characters": [
+    {
+      "id": "metri",
+      "color": "#14b8a6",
+      "face_texture": "neutral"
+    },
+    {
+      "id": "critic_1",
+      "color": "#ef4444",
+      "face_texture": "smug"
+    }
+  ],
+  "scenes": [
+    {
+      "text": "In this city no citizen may call itself an expert without proof",
+      "dialogue": "In this city no citizen may call itself an expert without proof",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": false,
+        "character_id": "metri"
+      },
+      "duration_frames": 150,
+      "start_frame": 0
+    },
+    {
+      "text": "Metri arrived in the square with one small dream and a notebook",
+      "dialogue": "Metri arrived in the square with one small dream and a notebook",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 150,
+      "start_frame": 150
+    },
+    {
+      "text": "He wanted everyone to know he was a real Python engineer",
+      "dialogue": "He wanted everyone to know he was a real Python engineer",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 150,
+      "start_frame": 300
+    },
+    {
+      "text": "But the critic was watching from beside the fountain",
+      "dialogue": "But the critic was watching from beside the fountain",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 450
+    },
+    {
+      "text": "The critic smiled and asked one quiet question",
+      "dialogue": "The critic smiled and asked one quiet question",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 120,
+      "start_frame": 570
+    },
+    {
+      "text": "Show me your proof said the critic very calmly",
+      "dialogue": "Show me your proof said the critic very calmly",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 690
+    },
+    {
+      "text": "So Metri opened his notebook and solved challenge after challenge",
+      "dialogue": "So Metri opened his notebook and solved challenge after challenge",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 120,
+      "start_frame": 810
+    },
+    {
+      "text": "Each answer was checked before it entered the town memory",
+      "dialogue": "Each answer was checked before it entered the town memory",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 930
+    },
+    {
+      "text": "Slowly the square filled with people who came to watch",
+      "dialogue": "Slowly the square filled with people who came to watch",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "dutch_creep",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 120,
+      "start_frame": 1050
+    },
+    {
+      "text": "Suddenly the critic raised one hand and silence fell",
+      "dialogue": "Suddenly the critic raised one hand and silence fell",
+      "location": "town-square",
+      "sound_cue": "whoosh",
+      "camera_move": "crash_zoom",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 1170
+    },
+    {
+      "text": "The critic nodded and stamped the certificate with a smile",
+      "dialogue": "The critic nodded and stamped the certificate with a smile",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 120,
+      "start_frame": 1290
+    },
+    {
+      "text": "From that day nobody in town asked Metri for titles",
+      "dialogue": "From that day nobody in town asked Metri for titles",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 1410
+    },
+    {
+      "text": "Because here skill is not claimed it is earned every day",
+      "dialogue": "Because here skill is not claimed it is earned every day",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 150,
+      "start_frame": 1530
+    },
+    {
+      "text": "And Metri kept learning one verified step at a time",
+      "dialogue": "And Metri kept learning one verified step at a time",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "character_expression": "neutral",
+      "character_id": "critic_1",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "critic_1"
+      },
+      "duration_frames": 120,
+      "start_frame": 1680
+    }
+  ],
+  "captions": [
+    {
+      "word": "In",
+      "start_time": 0,
+      "end_time": 0.4
+    },
+    {
+      "word": "this",
+      "start_time": 0.4,
+      "end_time": 0.8
+    },
+    {
+      "word": "city",
+      "start_time": 0.8,
+      "end_time": 1.2
+    },
+    {
+      "word": "no",
+      "start_time": 1.2,
+      "end_time": 1.6
+    },
+    {
+      "word": "citizen",
+      "start_time": 1.6,
+      "end_time": 2
+    },
+    {
+      "word": "may",
+      "start_time": 2,
+      "end_time": 2.4
+    },
+    {
+      "word": "call",
+      "start_time": 2.4,
+      "end_time": 2.8
+    },
+    {
+      "word": "itself",
+      "start_time": 2.8,
+      "end_time": 3.2
+    },
+    {
+      "word": "an",
+      "start_time": 3.2,
+      "end_time": 3.6
+    },
+    {
+      "word": "expert",
+      "start_time": 3.6,
+      "end_time": 4
+    },
+    {
+      "word": "without",
+      "start_time": 4,
+      "end_time": 4.4
+    },
+    {
+      "word": "proof",
+      "start_time": 4.4,
+      "end_time": 4.8
+    },
+    {
+      "word": "Metri",
+      "start_time": 5,
+      "end_time": 5.4
+    },
+    {
+      "word": "arrived",
+      "start_time": 5.4,
+      "end_time": 5.8
+    },
+    {
+      "word": "in",
+      "start_time": 5.8,
+      "end_time": 6.2
+    },
+    {
+      "word": "the",
+      "start_time": 6.2,
+      "end_time": 6.6
+    },
+    {
+      "word": "square",
+      "start_time": 6.6,
+      "end_time": 7
+    },
+    {
+      "word": "with",
+      "start_time": 7,
+      "end_time": 7.4
+    },
+    {
+      "word": "one",
+      "start_time": 7.4,
+      "end_time": 7.8
+    },
+    {
+      "word": "small",
+      "start_time": 7.8,
+      "end_time": 8.2
+    },
+    {
+      "word": "dream",
+      "start_time": 8.2,
+      "end_time": 8.6
+    },
+    {
+      "word": "and",
+      "start_time": 8.6,
+      "end_time": 9
+    },
+    {
+      "word": "a",
+      "start_time": 9,
+      "end_time": 9.4
+    },
+    {
+      "word": "notebook",
+      "start_time": 9.4,
+      "end_time": 9.8
+    },
+    {
+      "word": "He",
+      "start_time": 10,
+      "end_time": 10.433
+    },
+    {
+      "word": "wanted",
+      "start_time": 10.433,
+      "end_time": 10.867
+    },
+    {
+      "word": "everyone",
+      "start_time": 10.867,
+      "end_time": 11.3
+    },
+    {
+      "word": "to",
+      "start_time": 11.3,
+      "end_time": 11.733
+    },
+    {
+      "word": "know",
+      "start_time": 11.733,
+      "end_time": 12.167
+    },
+    {
+      "word": "he",
+      "start_time": 12.167,
+      "end_time": 12.6
+    },
+    {
+      "word": "was",
+      "start_time": 12.6,
+      "end_time": 13.033
+    },
+    {
+      "word": "a",
+      "start_time": 13.033,
+      "end_time": 13.467
+    },
+    {
+      "word": "real",
+      "start_time": 13.467,
+      "end_time": 13.9
+    },
+    {
+      "word": "Python",
+      "start_time": 13.9,
+      "end_time": 14.333
+    },
+    {
+      "word": "engineer",
+      "start_time": 14.333,
+      "end_time": 14.767
+    },
+    {
+      "word": "But",
+      "start_time": 15,
+      "end_time": 15.433
+    },
+    {
+      "word": "the",
+      "start_time": 15.433,
+      "end_time": 15.867
+    },
+    {
+      "word": "critic",
+      "start_time": 15.867,
+      "end_time": 16.3
+    },
+    {
+      "word": "was",
+      "start_time": 16.3,
+      "end_time": 16.733
+    },
+    {
+      "word": "watching",
+      "start_time": 16.733,
+      "end_time": 17.167
+    },
+    {
+      "word": "from",
+      "start_time": 17.167,
+      "end_time": 17.6
+    },
+    {
+      "word": "beside",
+      "start_time": 17.6,
+      "end_time": 18.033
+    },
+    {
+      "word": "the",
+      "start_time": 18.033,
+      "end_time": 18.467
+    },
+    {
+      "word": "fountain",
+      "start_time": 18.467,
+      "end_time": 18.9
+    },
+    {
+      "word": "The",
+      "start_time": 19,
+      "end_time": 19.5
+    },
+    {
+      "word": "critic",
+      "start_time": 19.5,
+      "end_time": 20
+    },
+    {
+      "word": "smiled",
+      "start_time": 20,
+      "end_time": 20.5
+    },
+    {
+      "word": "and",
+      "start_time": 20.5,
+      "end_time": 21
+    },
+    {
+      "word": "asked",
+      "start_time": 21,
+      "end_time": 21.5
+    },
+    {
+      "word": "one",
+      "start_time": 21.5,
+      "end_time": 22
+    },
+    {
+      "word": "quiet",
+      "start_time": 22,
+      "end_time": 22.5
+    },
+    {
+      "word": "question",
+      "start_time": 22.5,
+      "end_time": 23
+    },
+    {
+      "word": "Show",
+      "start_time": 23,
+      "end_time": 23.433
+    },
+    {
+      "word": "me",
+      "start_time": 23.433,
+      "end_time": 23.867
+    },
+    {
+      "word": "your",
+      "start_time": 23.867,
+      "end_time": 24.3
+    },
+    {
+      "word": "proof",
+      "start_time": 24.3,
+      "end_time": 24.733
+    },
+    {
+      "word": "said",
+      "start_time": 24.733,
+      "end_time": 25.167
+    },
+    {
+      "word": "the",
+      "start_time": 25.167,
+      "end_time": 25.6
+    },
+    {
+      "word": "critic",
+      "start_time": 25.6,
+      "end_time": 26.033
+    },
+    {
+      "word": "very",
+      "start_time": 26.033,
+      "end_time": 26.467
+    },
+    {
+      "word": "calmly",
+      "start_time": 26.467,
+      "end_time": 26.9
+    },
+    {
+      "word": "So",
+      "start_time": 27,
+      "end_time": 27.4
+    },
+    {
+      "word": "Metri",
+      "start_time": 27.4,
+      "end_time": 27.8
+    },
+    {
+      "word": "opened",
+      "start_time": 27.8,
+      "end_time": 28.2
+    },
+    {
+      "word": "his",
+      "start_time": 28.2,
+      "end_time": 28.6
+    },
+    {
+      "word": "notebook",
+      "start_time": 28.6,
+      "end_time": 29
+    },
+    {
+      "word": "and",
+      "start_time": 29,
+      "end_time": 29.4
+    },
+    {
+      "word": "solved",
+      "start_time": 29.4,
+      "end_time": 29.8
+    },
+    {
+      "word": "challenge",
+      "start_time": 29.8,
+      "end_time": 30.2
+    },
+    {
+      "word": "after",
+      "start_time": 30.2,
+      "end_time": 30.6
+    },
+    {
+      "word": "challenge",
+      "start_time": 30.6,
+      "end_time": 31
+    },
+    {
+      "word": "Each",
+      "start_time": 31,
+      "end_time": 31.4
+    },
+    {
+      "word": "answer",
+      "start_time": 31.4,
+      "end_time": 31.8
+    },
+    {
+      "word": "was",
+      "start_time": 31.8,
+      "end_time": 32.2
+    },
+    {
+      "word": "checked",
+      "start_time": 32.2,
+      "end_time": 32.6
+    },
+    {
+      "word": "before",
+      "start_time": 32.6,
+      "end_time": 33
+    },
+    {
+      "word": "it",
+      "start_time": 33,
+      "end_time": 33.4
+    },
+    {
+      "word": "entered",
+      "start_time": 33.4,
+      "end_time": 33.8
+    },
+    {
+      "word": "the",
+      "start_time": 33.8,
+      "end_time": 34.2
+    },
+    {
+      "word": "town",
+      "start_time": 34.2,
+      "end_time": 34.6
+    },
+    {
+      "word": "memory",
+      "start_time": 34.6,
+      "end_time": 35
+    },
+    {
+      "word": "Slowly",
+      "start_time": 35,
+      "end_time": 35.4
+    },
+    {
+      "word": "the",
+      "start_time": 35.4,
+      "end_time": 35.8
+    },
+    {
+      "word": "square",
+      "start_time": 35.8,
+      "end_time": 36.2
+    },
+    {
+      "word": "filled",
+      "start_time": 36.2,
+      "end_time": 36.6
+    },
+    {
+      "word": "with",
+      "start_time": 36.6,
+      "end_time": 37
+    },
+    {
+      "word": "people",
+      "start_time": 37,
+      "end_time": 37.4
+    },
+    {
+      "word": "who",
+      "start_time": 37.4,
+      "end_time": 37.8
+    },
+    {
+      "word": "came",
+      "start_time": 37.8,
+      "end_time": 38.2
+    },
+    {
+      "word": "to",
+      "start_time": 38.2,
+      "end_time": 38.6
+    },
+    {
+      "word": "watch",
+      "start_time": 38.6,
+      "end_time": 39
+    },
+    {
+      "word": "Suddenly",
+      "start_time": 39,
+      "end_time": 39.433
+    },
+    {
+      "word": "the",
+      "start_time": 39.433,
+      "end_time": 39.867
+    },
+    {
+      "word": "critic",
+      "start_time": 39.867,
+      "end_time": 40.3
+    },
+    {
+      "word": "raised",
+      "start_time": 40.3,
+      "end_time": 40.733
+    },
+    {
+      "word": "one",
+      "start_time": 40.733,
+      "end_time": 41.167
+    },
+    {
+      "word": "hand",
+      "start_time": 41.167,
+      "end_time": 41.6
+    },
+    {
+      "word": "and",
+      "start_time": 41.6,
+      "end_time": 42.033
+    },
+    {
+      "word": "silence",
+      "start_time": 42.033,
+      "end_time": 42.467
+    },
+    {
+      "word": "fell",
+      "start_time": 42.467,
+      "end_time": 42.9
+    },
+    {
+      "word": "The",
+      "start_time": 43,
+      "end_time": 43.4
+    },
+    {
+      "word": "critic",
+      "start_time": 43.4,
+      "end_time": 43.8
+    },
+    {
+      "word": "nodded",
+      "start_time": 43.8,
+      "end_time": 44.2
+    },
+    {
+      "word": "and",
+      "start_time": 44.2,
+      "end_time": 44.6
+    },
+    {
+      "word": "stamped",
+      "start_time": 44.6,
+      "end_time": 45
+    },
+    {
+      "word": "the",
+      "start_time": 45,
+      "end_time": 45.4
+    },
+    {
+      "word": "certificate",
+      "start_time": 45.4,
+      "end_time": 45.8
+    },
+    {
+      "word": "with",
+      "start_time": 45.8,
+      "end_time": 46.2
+    },
+    {
+      "word": "a",
+      "start_time": 46.2,
+      "end_time": 46.6
+    },
+    {
+      "word": "smile",
+      "start_time": 46.6,
+      "end_time": 47
+    },
+    {
+      "word": "From",
+      "start_time": 47,
+      "end_time": 47.4
+    },
+    {
+      "word": "that",
+      "start_time": 47.4,
+      "end_time": 47.8
+    },
+    {
+      "word": "day",
+      "start_time": 47.8,
+      "end_time": 48.2
+    },
+    {
+      "word": "nobody",
+      "start_time": 48.2,
+      "end_time": 48.6
+    },
+    {
+      "word": "in",
+      "start_time": 48.6,
+      "end_time": 49
+    },
+    {
+      "word": "town",
+      "start_time": 49,
+      "end_time": 49.4
+    },
+    {
+      "word": "asked",
+      "start_time": 49.4,
+      "end_time": 49.8
+    },
+    {
+      "word": "Metri",
+      "start_time": 49.8,
+      "end_time": 50.2
+    },
+    {
+      "word": "for",
+      "start_time": 50.2,
+      "end_time": 50.6
+    },
+    {
+      "word": "titles",
+      "start_time": 50.6,
+      "end_time": 51
+    },
+    {
+      "word": "Because",
+      "start_time": 51,
+      "end_time": 51.433
+    },
+    {
+      "word": "here",
+      "start_time": 51.433,
+      "end_time": 51.867
+    },
+    {
+      "word": "skill",
+      "start_time": 51.867,
+      "end_time": 52.3
+    },
+    {
+      "word": "is",
+      "start_time": 52.3,
+      "end_time": 52.733
+    },
+    {
+      "word": "not",
+      "start_time": 52.733,
+      "end_time": 53.167
+    },
+    {
+      "word": "claimed",
+      "start_time": 53.167,
+      "end_time": 53.6
+    },
+    {
+      "word": "it",
+      "start_time": 53.6,
+      "end_time": 54.033
+    },
+    {
+      "word": "is",
+      "start_time": 54.033,
+      "end_time": 54.467
+    },
+    {
+      "word": "earned",
+      "start_time": 54.467,
+      "end_time": 54.9
+    },
+    {
+      "word": "every",
+      "start_time": 54.9,
+      "end_time": 55.333
+    },
+    {
+      "word": "day",
+      "start_time": 55.333,
+      "end_time": 55.767
+    },
+    {
+      "word": "And",
+      "start_time": 56,
+      "end_time": 56.4
+    },
+    {
+      "word": "Metri",
+      "start_time": 56.4,
+      "end_time": 56.8
+    },
+    {
+      "word": "kept",
+      "start_time": 56.8,
+      "end_time": 57.2
+    },
+    {
+      "word": "learning",
+      "start_time": 57.2,
+      "end_time": 57.6
+    },
+    {
+      "word": "one",
+      "start_time": 57.6,
+      "end_time": 58
+    },
+    {
+      "word": "verified",
+      "start_time": 58,
+      "end_time": 58.4
+    },
+    {
+      "word": "step",
+      "start_time": 58.4,
+      "end_time": 58.8
+    },
+    {
+      "word": "at",
+      "start_time": 58.8,
+      "end_time": 59.2
+    },
+    {
+      "word": "a",
+      "start_time": 59.2,
+      "end_time": 59.6
+    },
+    {
+      "word": "time",
+      "start_time": 59.6,
+      "end_time": 60
+    }
+  ],
+  "created_at": 1796999777608,
+  "version": "1.0.0",
+  "world": {
+    "town": "metropolis",
+    "location": "town-square"
+  }
+}

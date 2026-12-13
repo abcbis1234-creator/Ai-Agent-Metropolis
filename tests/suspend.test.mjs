@@ -17,7 +17,7 @@ async function freshStore() {
 
 async function start() {
   const store = await freshStore();
-  const { server } = createApp({ store });
+  const { server } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   return { server, store, base: `http://127.0.0.1:${port}` };

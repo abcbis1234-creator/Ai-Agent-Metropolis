@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Proofbound Passport Viewer</title>
+<style>
+  body { margin: 0; background: #0b0d12; color: #e6e8ee; font-family: system-ui, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; } h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: #94a3b8; margin-top: 28px; }
+  textarea { width: 100%; height: 120px; background: #111827; color: #e6e8ee; border: 1px solid #263244; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; }
+  button { background: #4f8cff; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+  .claim { background: #131722; border: 1px solid #263244; border-radius: 10px; padding: 12px 14px; margin: 8px 0; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 10px; margin-right: 8px; }
+  .supported { background: #14532d; color: #86efac; } .unverified { background: #713f12; color: #fde68a; }
+  .evidence { font-family: ui-monospace, monospace; font-size: 12px; color: #94a3b8; }
+  .note { color: #94a3b8; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🛡️ Proofbound Passport Viewer</h1>
+  <p class="note">Paste a <code>pbp/v1</code> passport JSON below. This page renders its claims and evidence.
+  Cryptographic verification is done offline with <code>node scripts/passport.mjs verify passport.json</code> —
+  integrity proves the bytes did not change; it does not prove the claim is true.</p>
+  <textarea id="input" placeholder='{"passport":"pbp/v1", ...}'></textarea>
+  <br /><button id="render" type="button">Render passport</button>
+  <div id="out"></div>
+</main>
+<script>
+  const out = document.getElementById('out');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('render').addEventListener('click', () => {
+    let p;
+    try { p = JSON.parse(document.getElementById('input').value); }
+    catch (e) { out.innerHTML = '<p>Invalid JSON: ' + esc(e.message) + '</p>'; return; }
+    const evById = new Map((p.evidence ?? []).map((e) => [e.id, e]));
+    let html = '<h2>Run ' + esc(p.runId) + '</h2>';
+    html += '<p class="note">Task: ' + esc(p.rootTask) + '<br>Outcome: ' + esc(p.assurance?.outcome?.status ?? 'unknown') + '</p>';
+    html += '<h2>Claims</h2>';
+    for (const c of p.claims ?? []) {
+      const ok = String(c.status ?? '').startsWith('supported');
+      html += '<div class="claim"><span class="badge ' + (ok ? 'supported' : 'unverified') + '">' + esc(c.status) + '</span>' + esc(c.text);
+      for (const id of c.support ?? []) {
+        const ev = evById.get(id);
+        if (ev) html += '<div class="evidence">↳ ' + esc(ev.uri) + ' — “' + esc(ev.quote ?? '') + '”</div>';
+      }
+      html += '</div>';
+    }
+    html += '<h2>Actions</h2>';
+    for (const a of p.actions ?? []) {
+      html += '<div class="claim">' + esc(a.kind) + ' by ' + esc(a.actor) + ' — approval: ' + esc(a.approval?.decision ?? 'n/a') + '</div>';
+    }
+    out.innerHTML = html;
+  });
+</script>
+</body>
+</html>

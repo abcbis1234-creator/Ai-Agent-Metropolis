@@ -11,7 +11,7 @@ async function start() {
   const dir = await mkdtemp(join(tmpdir(), 'av-'));
   const store = new Store(join(dir, 'state.json'));
   await store.load();
-  const { server, ctx } = createApp({ store });
+  const { server, ctx } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   return { server, store, ctx, base: `http://127.0.0.1:${port}` };
@@ -33,7 +33,6 @@ test('health endpoint', async () => {
   const { server, base } = await start();
   try { const res = await fetch(`${base}/api/health`); assert.deepEqual(await res.json(), { ok: true }); } finally { server.close(); }
 });
-
 test('healthz liveness and readyz readiness', async () => {
   const { server, base } = await start();
   try {
@@ -47,7 +46,6 @@ test('healthz liveness and readyz readiness', async () => {
     assert.equal(body.checks.store, 'ok');
   } finally { server.close(); }
 });
-
 test('error responses use RFC 9457 problem details', async () => {
   const { server, base } = await start();
   try {
@@ -68,7 +66,6 @@ test('error responses use RFC 9457 problem details', async () => {
     if (r2.status === 404) assert.equal((await r2.json()).code, 'NOT_FOUND');
   } finally { server.close(); }
 });
-
 test('validation errors use problem details and keep the legacy error field', async () => {
   const { server, base } = await start();
   try {
@@ -84,7 +81,6 @@ test('validation errors use problem details and keep the legacy error field', as
     assert.equal(body.instance, '/api/knowledge');
   } finally { server.close(); }
 });
-
 test('idempotency key dedupes want creation', async () => {
   const { server, base } = await start();
   try {
@@ -100,7 +96,6 @@ test('idempotency key dedupes want creation', async () => {
     assert.equal(list.wants.length, 1);
   } finally { server.close(); }
 });
-
 test('chat SSE includes schema version and monotonic event ids', async () => {
   const { server, base } = await start();
   try {
@@ -139,6 +134,32 @@ test('chat streams full pipeline', async () => {
     assert.match(text, /event: tool_result/);
     assert.match(text, /event: critique/);
     assert.match(text, /event: done/);
+  } finally { server.close(); }
+});
+
+test('SSE stream handles slow consumer backpressure without hanging', async () => {
+  const { server, base } = await start();
+  try {
+    const c = await (await fetch(`${base}/api/conversations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    const res = await fetch(`${base}/api/conversations/${c.id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'what is 2+2?', provider: 'mock' }) });
+    assert.equal(res.status, 200);
+    assert.ok(res.body);
+
+    // Read the body very slowly to simulate a slow consumer, exercising
+    // SSE backpressure (res.write() false return + drain wait + write budget).
+    const reader = res.body.getReader();
+    let chunks = 0;
+    let doneText = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks++;
+      doneText += new TextDecoder().decode(value, { stream: true });
+      // Deliberately slow read to fill the server-side write buffer.
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(chunks > 0, 'expected at least one chunk from the stream');
+    assert.match(doneText, /event: done/, 'slow consumer stream should still reach done');
   } finally { server.close(); }
 });
 
@@ -211,7 +232,7 @@ test('graceful drain: aborts tracked runs, flushes, and rejects new chats with 5
   const dir = await mkdtemp(join(tmpdir(), 'av-'));
   const store = new Store(join(dir, 'state.json'));
   await store.load();
-  const { server, ctx } = createApp({ store });
+  const { server, ctx } = await createApp({ store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
@@ -248,7 +269,6 @@ test('drain flush persists queued writes', async () => {
   await s2.load();
   assert.equal(s2.data.wants.length, 5);
 });
-
 
 test('run reads and cancellation are scoped to the owning user', async () => {
   const { server, base } = await start();
@@ -509,5 +529,25 @@ test('memory management endpoints list, edit, export, and forget', async () => {
     assert.equal(removed.status, 200);
     const after = await (await fetch(`${base}/api/memory`)).json();
     assert.equal(after.memories.length, 0);
+  } finally { server.close(); }
+});
+
+test('GET /api/providers/quota returns provider quota dashboard', async () => {
+  const { server, base } = await start();
+  try {
+    const res = await fetch(`${base}/api/providers/quota`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body && typeof body === 'object');
+    const keys = Object.keys(body);
+    assert.ok(keys.length > 0);
+    for (const id of keys) {
+      const p = body[id];
+      assert.ok(typeof p.provider === 'string');
+      assert.ok(typeof p.canRequest === 'boolean');
+      assert.ok(typeof p.remaining === 'object');
+      assert.ok(typeof p.usage === 'object');
+    }
+    assert.ok(body.groq, 'groq provider should be in quota dashboard');
   } finally { server.close(); }
 });
