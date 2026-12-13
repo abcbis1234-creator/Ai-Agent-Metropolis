@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Load the local .env before provider modules read process.env.
+// Load .env into process.env BEFORE any other import reads it (see lib/env.mjs).
 import '../lib/env.mjs';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';

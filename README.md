@@ -381,6 +381,21 @@ Set `VILLAGE_PROVIDER` to `mock`, `openai`, `ollama`, `anthropic`, `gemini`, or
 no network). Gemini and DeepSeek use their native streaming APIs; DeepSeek also
 supports reasoning-content streaming through the OpenAI-compatible adapter.
 
+Google comes in three distinct pieces — keep them separate:
+
+- **Gemini (model provider)** — registry entry retained, but deliberately
+  *not* auto-routed: the model router and fallback chains skip it unless an
+  operator explicitly selects `VILLAGE_PROVIDER=gemini`.
+- **Google Search grounding (research)** — opt-in for `deep_research` via
+  `GOOGLE_SEARCH_GROUNDING=1` + `GEMINI_API_KEY`. Gemini is called only as a
+  search/grounding endpoint; returned URLs still pass the
+  `EXTERNAL_HTTP_ALLOWLIST` + filtration pipeline. (The older Custom Search
+  JSON API is closed to new customers — not used.) Quotas/costs depend on
+  model and account tier.
+- **Chrome (browser)** — not a model and not integrated. Browser automation
+  belongs in a separate Puppeteer/ChromeDriver-style tool, never in the
+  provider registry.
+
 Set `VILLAGE_API_TOKEN` to require `Authorization: Bearer <token>` on `/api/*`;
 query-string tokens are not accepted. Signed run exports require
 `VILLAGE_EXPORT_SECRET` and return 503 when it is missing.
