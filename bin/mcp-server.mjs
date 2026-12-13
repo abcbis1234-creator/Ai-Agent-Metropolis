@@ -7,6 +7,8 @@
 // tools are not exposed (role-scoped registry).
 //
 // Usage: node bin/mcp-server.mjs            (VILLAGE_VIDEO=1 to include video tools)
+// Load the local .env before provider modules read process.env.
+import '../lib/env.mjs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

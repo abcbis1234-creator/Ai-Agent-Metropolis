@@ -30,7 +30,7 @@ Create a `.env` file (or export these):
 ```bash
 # Required for real provider
 GROQ_API_KEY=gsk_...          # from Groq console
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 
 # Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
 VILLAGE_PROVIDER=groq
@@ -73,7 +73,7 @@ Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator:
 Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
 
 ```bash
-GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile \
+GROQ_API_KEY=gsk_... GROQ_MODEL=openai/gpt-oss-120b \
   node eval/run.mjs --provider=groq --outcome
 ```
 
