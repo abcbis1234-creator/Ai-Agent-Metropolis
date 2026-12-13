@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routeModel, fallbackChain, listRouteableModels } from '../lib/model-router.mjs';
 import { providerQuota } from '../lib/provider-quota.mjs';
+import { providerChain, listProviders, resetBreakers } from '../lib/llm.mjs';
 
 function resetQuota() {
   providerQuota.resetAllUsage();
@@ -64,6 +65,31 @@ test('fallbackChain: mock is last', () => {
   assert.equal(chain[0], 'mock');
   assert.equal(chain[chain.length - 1], 'mock');
   resetQuota();
+});
+
+// Decision regression: Gemini stays in the registry but is never
+// auto-routed (explicit forceProvider / VILLAGE_PROVIDER=gemini only).
+test('gemini is not auto-routed even when configured', () => {
+  resetQuota();
+  const savedKey = process.env.GEMINI_API_KEY;
+  const savedProvider = process.env.VILLAGE_PROVIDER;
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  delete process.env.VILLAGE_PROVIDER;
+  resetBreakers();
+  try {
+    assert.equal(listProviders().gemini.configured, true, 'registry entry retained');
+    assert.ok(!fallbackChain('groq').includes('gemini'), 'gemini excluded from router fallback chain');
+    assert.ok(!providerChain('groq').includes('gemini'), 'gemini excluded from llm fallback chains');
+    assert.equal(providerChain('gemini')[0], 'gemini', 'explicit primary preserved');
+    assert.notEqual(routeModel('write a python function').provider, 'gemini');
+    assert.notEqual(routeModel('research budget laptops').provider, 'gemini');
+    assert.equal(routeModel('anything', { forceProvider: 'gemini' }).provider, 'gemini', 'explicit force still works');
+  } finally {
+    if (savedKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = savedKey;
+    if (savedProvider === undefined) delete process.env.VILLAGE_PROVIDER; else process.env.VILLAGE_PROVIDER = savedProvider;
+    resetBreakers();
+    resetQuota();
+  }
 });
 
 test('listRouteableModels: returns annotated models', () => {

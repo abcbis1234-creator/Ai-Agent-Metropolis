@@ -25,6 +25,10 @@ reports/
 # Director teaser renders (runtime, never committed).
 /media/teasers/
 
+# Generated video renders (build artifacts, never committed).
+/workers/video-three/out.mp4
+/workers/video-three/out/
+
 # Local copy of the full repo (was accidentally added as a broken submodule).
 metropolis/
 

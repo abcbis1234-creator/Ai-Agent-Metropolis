@@ -77,6 +77,10 @@ Maps the deep-research audit (pinned to an older main) to fixes on this branch.
 ## Known remaining gaps (honest)
 
 - SSO/OAuth: password accounts + shared-token fallback exist; no external IdP.
+- User isolation depends on mode: session logins are per-user; bearer-token
+  callers share one `shared` identity and the no-token `x-village-user`
+  header fallback is spoofable (dev only). See README "Authentication modes"
+  (pinned by `tests/auth-model.test.mjs`).
 - Factual claims flag rather than hard-block (by design — memory absence is
   common; mechanical claims hard-block).
 - Whisper word-timing, Blender asset pipeline, and vision semantic gate are
