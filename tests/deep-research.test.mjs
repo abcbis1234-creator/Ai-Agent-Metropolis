@@ -84,6 +84,37 @@ test('DeepResearcher with empty allowlist fetches nothing and reports the reason
   assert.match(result.error ?? '', /no allowlisted search provider/);
 }));
 
+test('page budget is global per iteration and URLs are deduplicated before fetching', withEnv(ALLOW, async () => {
+  const links = [1, 2, 3, 4, 5, 6].map((n) => `<a href="https://www.nasa.gov/page-${n}">Page ${n}</a>`).join('');
+  let pageFetches = 0;
+  const fetchFn = async (url) => {
+    if (/duckduckgo\.com|bing\.com/.test(url)) return { url, ok: true, content: `<html><body>${links}</body></html>` };
+    if (/nasa\.gov/.test(url)) { pageFetches += 1; return { url, ok: true, content: PAGE_CONTENT }; }
+    return { url, ok: false, error: 'unexpected url in stub' };
+  };
+  // 2 queries x 2 providers all return the same 6 links: without a global
+  // budget + dedupe this fetched 6x more pages than the limit of 3.
+  const result = await new DeepResearcher({ fetchFn, maxIterations: 1, maxPagesPerIteration: 3 })
+    .research('budget laptops', { initialQueries: ['budget laptops', 'laptop reviews'] });
+  assert.equal(pageFetches, 3, `expected exactly the global budget of 3 page fetches, got ${pageFetches}`);
+  assert.equal(result.findings.length, 3);
+  assert.equal(new Set(result.findings.map((f) => f.url)).size, 3, 'findings deduplicated');
+}));
+
+test('iteration count reports executed iterations at max completion', withEnv(ALLOW, async () => {
+  const { fetchFn } = stubFetch();
+  const result = await new DeepResearcher({ fetchFn, maxIterations: 1 }).research('budget laptops');
+  assert.ok(result.findings.length >= 1);
+  assert.equal(result.iterations, 1);
+}));
+
+test('iteration count reports executed iterations on early termination', withEnv(ALLOW, async () => {
+  const fetchFn = async (url) => ({ url, ok: true, content: '<html><body>no results here</body></html>' });
+  const result = await new DeepResearcher({ fetchFn, maxIterations: 5 }).research('budget laptops');
+  assert.equal(result.findings.length, 0);
+  assert.equal(result.iterations, 1);
+}));
+
 test('runTool deep_research returns a string with synthesis and citations (planner role)', withEnv(ALLOW, async () => {
   const { fetchFn } = stubFetch();
   const out = await runTool('deep_research', { topic: 'budget laptops', maxIterations: 1 }, { fetchFn }, { role: 'planner' });

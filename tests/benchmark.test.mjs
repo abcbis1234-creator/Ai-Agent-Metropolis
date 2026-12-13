@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts } from '../lib/evaluation/benchmark.mjs';
+import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts, collectBenchmarkArtifacts } from '../lib/evaluation/benchmark.mjs';
 import { ArtifactStore } from '../lib/evaluation/artifact-store.mjs';
 import { runTool } from '../lib/tools.mjs';
 
@@ -126,6 +126,52 @@ test('py-data-process passes when graded on harvested artifact contents', () => 
   const result = task.grade({ text: gradingText, artifacts, tools: [], steps: 0 });
   assert.strictEqual(result.pass, true, result.reasons.join('; '));
   assert.strictEqual(result.score, 1);
+});
+
+// Regression: orchestrator message_end artifacts are METADATA ONLY
+// ({name,size,sha256,contentType}, no content). The collector must copy
+// bytes from the server run dir instead of saving undefined content.
+test('collectBenchmarkArtifacts copies metadata-only message_end artifacts from the server run dir', async () => {
+  const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-collect-')));
+  // What write_artifact left under the server-generated run id:
+  await store.saveArtifact('server-run-9', 'process_data.py', 'def monthly_totals():\n    return {}\n', { contentType: 'text/x-python' });
+  await store.saveArtifact('server-run-9', 'extra-notes.txt', 'scratch', { contentType: 'text/plain' });
+
+  const artifacts = await collectBenchmarkArtifacts({
+    runId: 'bench-run-9',
+    serverRunId: 'server-run-9',
+    // Exact orchestrator contract: metadata, no content field.
+    messageEndArtifacts: [{ name: 'process_data.py', size: 36, sha256: 'abc123', contentType: 'text/x-python' }],
+    text: 'done',
+    expectedArtifacts: [{ name: 'process_data.py', contentType: 'text/x-python' }],
+    store,
+  });
+
+  const byName = Object.fromEntries(artifacts.map((a) => [a.name, a]));
+  assert.equal(byName['process_data.py'].source, 'tool');
+  assert.equal(await store.readArtifact('bench-run-9', 'process_data.py'), 'def monthly_totals():\n    return {}\n');
+  // Unlisted server-run files are bridged too (layer 3).
+  assert.equal(byName['extra-notes.txt'].source, 'tool');
+  assert.equal(await store.readArtifact('bench-run-9', 'extra-notes.txt'), 'scratch');
+});
+
+test('collectBenchmarkArtifacts saves inline content only when present and skips unreachable metadata', async () => {
+  const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-collect-')));
+  const artifacts = await collectBenchmarkArtifacts({
+    runId: 'bench-run-10',
+    serverRunId: null,
+    messageEndArtifacts: [
+      { name: 'inline.md', content: '# hi\n', contentType: 'text/markdown' },
+      { name: 'ghost.py', size: 10, sha256: 'deadbeef', contentType: 'text/x-python' },
+    ],
+    text: '',
+    expectedArtifacts: [],
+    store,
+  });
+  assert.deepStrictEqual(artifacts.map((a) => a.name), ['inline.md']);
+  assert.equal(artifacts[0].source, 'message_end');
+  assert.equal(await store.readArtifact('bench-run-10', 'inline.md'), '# hi\n');
+  await assert.rejects(store.saveArtifact('bench-run-10', 'bad.txt', undefined), /content is required/);
 });
 
 test('write_artifact tool writes into the run artifact store and refuses unsafe names', async () => {

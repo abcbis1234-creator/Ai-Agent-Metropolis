@@ -20,6 +20,23 @@ test('write_artifact gate allows safe content and blocks secret-bearing content'
   assert.notEqual(bad.verdict, VERDICTS.ALLOW);
 });
 
+test('secret scanner catches Groq keys and *_API_KEY assignments', async () => {
+  const s = new SecurityReviewer({});
+  for (const content of [
+    'key = "gsk_test1234567890abcdef"\n',
+    'GROQ_API_KEY=gsk_test1234567890abcdef\n',
+    'GROQ_API_KEY = "plainvalue123456"\n',
+    'MY_API_KEY=plainvalue123456\n',
+    'SOME_API_KEY: abcdefghijklmnop\n',
+  ]) {
+    const d = await s.gate({ tool: 'write_artifact', args: { name: 'x.py', content } });
+    assert.equal(d.verdict, VERDICTS.DENY, `expected DENY for: ${content.trim()}`);
+    assert.match(d.reasons.join(' '), /secret material/);
+  }
+  const ok = await s.gate({ tool: 'write_artifact', args: { name: 'x.py', content: 'API_KEY = "short"\n' } });
+  assert.equal(ok.verdict, VERDICTS.ALLOW);
+});
+
 test('ask_human no longer exists: HITL is the guarded-tool approval flow', () => {
   assert.equal(TOOLS.ask_human, undefined);
 });
