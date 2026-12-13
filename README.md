@@ -87,6 +87,10 @@ npm run verify   # lint + tests + evals + Eval Card + evaluator audit
 
 ---
 
+## Project roadmap
+
+The project-wide implementation sequence, current shipped capabilities, Deep Research security work, planned Chrome/Chromium browser worker, Proofbound, Omni-Image Engine, Living City, University, and production gates are tracked in the [Master Roadmap](docs/ROADMAP.md). The creative subsystem has its own detailed [Studio roadmap](docs/CREATIVE_RESEARCH.md).
+
 
 ## Roles
 
