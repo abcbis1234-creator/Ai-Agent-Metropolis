@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Load the local .env before provider modules read process.env.
+import '../lib/env.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
