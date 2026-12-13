@@ -148,4 +148,16 @@ test('code mode permission sandbox blocks filesystem escape and network', async 
   const namedHttps = await runScript("import { request } from 'node:https'; try { request('https://example.com'); console.log('named-https-ok'); } catch (e) { console.log('named-https-blocked:' + (e.code || e.message)); }");
   assert.match(namedHttps.output, /named-https-blocked/);
   assert.ok(!namedHttps.output.includes('named-https-ok'));
+
+  // Broader preload scope (preserved parallel-session design): WebSocket,
+  // child_process and worker creation are blocked too.
+  const ws = await runScript("try { new WebSocket('wss://example.com'); console.log('ws-ok'); } catch (e) { console.log('ws-blocked:' + (e.code || e.message)); }");
+  assert.match(ws.output, /ws-blocked/);
+  assert.ok(!ws.output.includes('ws-ok'));
+  const spawnTest = await runScript("import { spawn } from 'node:child_process'; try { spawn('echo', ['hi']); console.log('spawn-ok'); } catch (e) { console.log('spawn-blocked:' + (e.code || e.message)); }");
+  assert.match(spawnTest.output, /spawn-blocked/);
+  assert.ok(!spawnTest.output.includes('spawn-ok'));
+  const worker = await runScript("import { Worker } from 'node:worker_threads'; try { new Worker('const x=1', { eval: true }); console.log('worker-ok'); } catch (e) { console.log('worker-blocked:' + (e.code || e.message)); }");
+  assert.match(worker.output, /worker-blocked/);
+  assert.ok(!worker.output.includes('worker-ok'));
 });
