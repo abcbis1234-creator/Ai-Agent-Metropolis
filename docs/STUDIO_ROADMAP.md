@@ -8,7 +8,9 @@ repeatable pipeline in this repo. Service first (paid videos), product later
 
 - Pipeline: script -> shot plan -> episode JSON -> Remotion render -> verified MP4
 - Pilot: `data/episode-002.json` (14 shots, 1800 frames = 60s) ->
-  `data/renders/episode-002.mp4` (2.9 MB, quality-gated, production-recorded)
+  `data/renders/episode-002.mp4` (quality-gated, production-recorded;
+  rendered MP4s and `data/production-record.jsonl` are untracked build
+  artifacts — regenerate with the render pipeline, do not commit them)
 - Continuity bible: `lib/video/story/world-bible.mjs` (characters with voice,
   outfit, relationships, canonical facts; reusable locations)
 - Verification: claim gate on planning/building/reviewing, quality review
