@@ -394,3 +394,22 @@ query-string tokens are not accepted. Signed run exports require
 - Deterministic L1 security gate on every tool call (allow-list + strict schema + hard-deny patterns)
 - `textContent`-only DOM rendering
 - Loopback-only bind by default
+
+### Authentication modes
+
+Three modes, in priority order (session cookie always wins):
+
+1. **Session login** (password accounts, or `POST /api/auth/login` with the
+   API token + `user`) — requests carry that user's identity; runs and
+   conversations are isolated per user (`ownedRun` 403s cross-user access).
+   This is the mode to use for multi-user deployment.
+2. **Bearer token** (`VILLAGE_API_TOKEN`, no session) — valid credential,
+   but a single shared operator identity (`shared`): bearer-only callers
+   can access each other's runs. Single-tenant API clients only.
+3. **Header fallback** (`x-village-user`, only when no token is configured)
+   — anyone can claim any user name. **Development only; never expose
+   publicly.** Without a token or session, identity is `anon`.
+
+Public multi-user deployment therefore requires the token set *and*
+per-user sessions (mode 1); modes 2–3 do not provide user isolation.
+Pinned by `tests/auth-model.test.mjs`.

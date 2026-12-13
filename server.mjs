@@ -178,8 +178,17 @@ function checkToken(req, _url, ctx) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 const userOf = (req, ctx) => {
-  if (REQUIRE_TOKEN) return 'shared';
-  return sessionOf(req, ctx)?.user ?? String(req.headers['x-village-user'] ?? 'anon');
+  // Authentication model (see README "Authentication modes"):
+  //  1. A valid session cookie always wins — password and token logins both
+  //     carry a user identity, so per-user run ownership/isolation applies
+  //     in every mode once logged in.
+  //  2. With VILLAGE_API_TOKEN set, non-session bearer callers share the
+  //     single 'shared' identity (single-tenant API clients by design).
+  //  3. Without a token and without a session, fall back to the
+  //     x-village-user header — DEV ONLY: anyone can claim any name, so
+  //     never expose this mode publicly.
+  return sessionOf(req, ctx)?.user
+    ?? (REQUIRE_TOKEN ? 'shared' : String(req.headers['x-village-user'] ?? 'anon'));
 };
 const ownerOf = (record) => record?.user ?? 'anon';
 
