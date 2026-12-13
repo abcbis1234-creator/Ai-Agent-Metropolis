@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Load the local .env before provider modules read process.env.
+import '../lib/env.mjs';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { createHash } from 'node:crypto';

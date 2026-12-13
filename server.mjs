@@ -1,3 +1,5 @@
+// Load the local .env before any module reads process.env at import time.
+import './lib/env.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
