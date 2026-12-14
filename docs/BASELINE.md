@@ -24,7 +24,9 @@ eval:card + eval:audit + memory:audit + council + check:boundaries):
 - Live Google grounding and live Groq calls remain unproven until an
   operator configures keys locally and runs the opt-in smoke tests;
   mocked tests do not substitute for that.
-- The Cloudflare Workers Builds check (`deepseek-mcp-bridge`) reports
-  failure on every PR: dashboard Git integration connected to this repo,
-  which contains no Worker source. Non-required (PR #24 merged with it
-  failing); fix is dashboard-side disconnect, not repo code.
+- The Cloudflare Workers Builds check (`deepseek-mcp-bridge`) reported
+  failure on every PR because the dashboard Git integration expected a
+  Worker that was not in this repo. Fixed in-repo: bridge source now lives
+  at `workers/mcp-bridge/src/index.mjs` with a repo-root `wrangler.toml`
+  (name `deepseek-mcp-bridge`); secrets stay dashboard-side. If Builds
+  still fails, its dashboard root directory must be the repo root.
