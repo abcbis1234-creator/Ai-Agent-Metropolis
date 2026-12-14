@@ -1,0 +1,9 @@
+name = "deepseek-mcp-bridge"
+main = "src/index.js"
+compatibility_date = "2025-03-26"
+
+# Secrets (set in dashboard, never in this file):
+#   DEEPSEEK_API_KEY  DeepSeek platform API key
+#   BRIDGE_TOKEN      long random bearer token required on POST /mcp
+# Optional var:
+#   DEEPSEEK_MODEL    default "deepseek-chat"
