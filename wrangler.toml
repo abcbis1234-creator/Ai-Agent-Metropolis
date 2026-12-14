@@ -1,0 +1,9 @@
+# Cloudflare Workers Builds reads this at the repo root. Before this file
+# existed, Builds (check name: deepseek-mcp-bridge) failed on every PR
+# because the dashboard Git integration expected a Worker that was not in
+# the repo. Source lives in workers/mcp-bridge/; secrets live ONLY in the
+# dashboard (Worker → Settings → Variables and Secrets), never in git.
+name = "deepseek-mcp-bridge"
+main = "workers/mcp-bridge/src/index.mjs"
+compatibility_date = "2025-03-26"
+workers_dev = true
