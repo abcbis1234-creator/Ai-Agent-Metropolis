@@ -28,5 +28,10 @@ eval:card + eval:audit + memory:audit + council + check:boundaries):
   failure on every PR because the dashboard Git integration expected a
   Worker that was not in this repo. Fixed in-repo: bridge source now lives
   at `workers/mcp-bridge/src/index.mjs` with a repo-root `wrangler.toml`
-  (name `deepseek-mcp-bridge`); secrets stay dashboard-side. If Builds
-  still fails, its dashboard root directory must be the repo root.
+  (name `deepseek-mcp-bridge`); secrets stay dashboard-side. Verified
+  2026-12-14: production deploy from `main` succeeds and the live worker
+  answers. Remaining known issue: PR *preview* builds
+  (`npx wrangler preview`) fail dashboard-side (preview base config /
+  preview secrets not configured) while GitHub `verify` passes — either
+  configure the preview base config in the dashboard or turn Preview
+  builds off; production deploys are unaffected.
