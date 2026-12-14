@@ -58,3 +58,7 @@ Dashboard Git integration / Workers Builds uses the repo-root
 ```bash
 npx wrangler deploy -c wrangler.toml
 ```
+
+Git-connected deploys: Cloudflare Builds runs `npx wrangler deploy` from the
+repo-root `wrangler.toml` on `main`, and preview builds (`npx wrangler preview`)
+on PR branches. Secrets remain dashboard-side and are preserved across deploys.
