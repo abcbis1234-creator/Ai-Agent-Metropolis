@@ -13,6 +13,10 @@
 //  D. Nothing imports from metropolis/ (stale full-repo copy, gitignored).
 //
 // Exit 1 on any violation. Wired into `npm run verify`.
+// Also WARNS (never fails) about lib/** modules with zero importers across
+// lib/, server.mjs, bin/, scripts/ and tests/ — dead duplicate modules are
+// a recurring confusion source, but deletion is a human decision, so the
+// gate surfaces them instead of blocking.
 
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -45,9 +49,13 @@ function importSpecs(content) {
 }
 
 function resolves(fromFile, spec) {
+  return resolveTarget(fromFile, spec) !== null;
+}
+
+function resolveTarget(fromFile, spec) {
   const base = resolve(dirname(fromFile), spec);
   const candidates = [base, `${base}.mjs`, `${base}.js`, join(base, 'index.mjs'), join(base, 'index.js')];
-  return candidates.some((c) => existsSync(c));
+  return candidates.find((c) => existsSync(c)) ?? null;
 }
 
 async function main() {
@@ -59,6 +67,17 @@ async function main() {
   ].filter((f) => existsSync(f));
 
   const violations = [];
+  const imported = new Set();
+  const noteImports = async (file) => {
+    const content = await readFile(file, 'utf8');
+    for (const spec of importSpecs(content)) {
+      const hit = resolveTarget(file, spec);
+      if (hit) imported.add(relative(ROOT, hit));
+    }
+  };
+  for (const file of files) await noteImports(file);
+  for (const file of await jsFiles(join(ROOT, 'tests'))) await noteImports(file);
+
   for (const file of files) {
     const rel = relative(ROOT, file);
     const content = await readFile(file, 'utf8');
@@ -85,6 +104,17 @@ async function main() {
     process.exit(1);
   }
   console.log(`Architectural boundaries OK (${files.length} files checked)`);
+
+  // Non-blocking dead-code surfacing (see header). Forked worker entries are
+  // reached by path string, not import, so they are allowlisted explicitly.
+  const entryAllowlist = new Set(['lib/runtime/worker-entry.mjs']);
+  const dead = files
+    .map((f) => relative(ROOT, f))
+    .filter((rel) => rel.startsWith('lib/') && !imported.has(rel) && !entryAllowlist.has(rel));
+  if (dead.length) {
+    console.log(`WARNING: ${dead.length} lib module(s) with zero importers (delete or wire intentionally):`);
+    for (const d of dead) console.log(`  ${d}`);
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
