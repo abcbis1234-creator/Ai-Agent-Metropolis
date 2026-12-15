@@ -30,8 +30,9 @@ eval:card + eval:audit + memory:audit + council + check:boundaries):
   at `workers/mcp-bridge/src/index.mjs` with a repo-root `wrangler.toml`
   (name `deepseek-mcp-bridge`); secrets stay dashboard-side. Verified
   2026-12-14: production deploy from `main` succeeds and the live worker
-  answers. Remaining known issue: PR *preview* builds
-  (`npx wrangler preview`) fail dashboard-side (preview base config /
-  preview secrets not configured) while GitHub `verify` passes — either
-  configure the preview base config in the dashboard or turn Preview
-  builds off; production deploys are unaffected.
+  answers. PR *preview* builds initially failed on every branch; root
+  cause (from the Builds log) was a missing `[previews]` block in
+  `wrangler.toml`, which `wrangler preview` requires. Fixed in-repo
+  (empty block is valid); preview builds verified green 2026-12-15.
+  Preview secrets live under the dashboard's Previews Base tab and must
+  use exact names (e.g. `BRIDGE_TOKEN`, not `Bridge_Token`).
