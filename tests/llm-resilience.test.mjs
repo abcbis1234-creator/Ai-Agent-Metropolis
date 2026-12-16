@@ -118,3 +118,16 @@ test('scout propagates AbortError instead of returning a fallback report', async
     (err) => err.name === 'AbortError',
   );
 });
+
+test('hf provider fails fast naming HF_API_TOKEN when unset (no unhandled kind)', async () => {
+  const saved = process.env.HF_API_TOKEN;
+  delete process.env.HF_API_TOKEN;
+  try {
+    await assert.rejects(
+      async () => { for await (const _ of chatStream({ provider: 'hf', system: 's', messages: [{ role: 'user', content: 'hi' }] })) {} },
+      (err) => /HF_API_TOKEN is not configured/.test(err.message) && !/unhandled kind/.test(err.message),
+    );
+  } finally {
+    if (saved !== undefined) process.env.HF_API_TOKEN = saved;
+  }
+});
