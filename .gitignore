@@ -25,6 +25,9 @@ reports/
 # Director teaser renders (runtime, never committed).
 /media/teasers/
 
+# Roblox-style short renders (runtime, never committed).
+/media/shorts/
+
 # Generated video renders (build artifacts, never committed).
 /workers/video-three/out.mp4
 /workers/video-three/out/
