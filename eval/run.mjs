@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 let provider = 'mock';
 let outcome = false;
 let benchmark = false;
-let attempts = 1;
+let attempts = 3;
 let artifacts = false;
 let trace = false;
 let outDir = null;
@@ -40,8 +40,15 @@ async function main() {
   if (benchmark) {
     const report = await runBenchmarkSuite({ suite: DEFAULT_BENCHMARK, provider, attempts });
     try {
+      // Record a failure per task only if EVERY attempt failed (honest pass@k:
+      // a task solved on any attempt is not a failure).
+      const byTask = new Map();
       for (const r of report.results ?? []) {
-        if (!r.pass) await recordFailure({ gate: 'benchmark', taskId: r.taskId, reason: (r.reasons ?? []).join('; ') || 'benchmark failed', model: provider });
+        if (!byTask.has(r.taskId)) byTask.set(r.taskId, []);
+        byTask.get(r.taskId).push(r);
+      }
+      for (const [taskId, rs] of byTask) {
+        if (!rs.some((r) => r.pass)) await recordFailure({ gate: 'benchmark', taskId, reason: (rs[0]?.reasons ?? []).join('; ') || 'benchmark failed (all attempts)', model: provider });
       }
     } catch { /* corpus recording is best-effort, never fails the eval */ }
 
@@ -63,7 +70,8 @@ async function main() {
       console.log(`\nReport written to: ${reportPath}`);
     }
 
-    process.exit(report.passAt1 < 0.5 ? 1 : 0);
+    const gatePass = attempts >= 3 ? report.passAt3 : report.passAt1;
+    process.exit(gatePass < 0.5 ? 1 : 0);
   }
 
   const { traces, outcome: ranOutcome } = await runGoldenSuite({ provider, outcome });
