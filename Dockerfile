@@ -1,6 +1,6 @@
-# Pinned to the CI/engines major (22) — the previous node:26-alpine float
-# drifted ahead of what CI actually tests.
-FROM node:22-alpine
+# Pinned to the CI / .nvmrc major (24) so the container never drifts ahead of
+# what CI actually tests.
+FROM node:24-alpine
 
 WORKDIR /app
 

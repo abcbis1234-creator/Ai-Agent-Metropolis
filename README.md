@@ -1,6 +1,8 @@
 # Agent Metropolis
 
-A multi-agent orchestrator (Agent Village runtime) — 8 LLM roles plus a deterministic Security Reviewer. Zero npm dependencies. Runs on Node 20+.
+[![CI](https://github.com/abcbis1234-creator/Ai-Agent-Metropolis/actions/workflows/ci.yml/badge.svg)](https://github.com/abcbis1234-creator/Ai-Agent-Metropolis/actions/workflows/ci.yml)
+
+A multi-agent orchestrator (Agent Village runtime) with 8 LLM roles plus a deterministic Security Reviewer. One runtime dependency (`msedge-tts`, for Roblox-style Shorts narration). Runs on Node 22+ (Node 24 LTS recommended; see `.nvmrc`).
 
 ## Quick Start
 
@@ -10,8 +12,8 @@ Get running in under 10 minutes with a free provider (Groq, OpenRouter, Gemini, 
 
 ```bash
 git clone <repo>
-cd Agent-Village
-npm install   # zero runtime dependencies; installs dev tooling only
+cd Ai-Agent-Metropolis
+npm install   # installs the single runtime dependency plus tooling
 ```
 
 ### 2. Get a free API key (recommended)
@@ -135,7 +137,7 @@ for the ecosystem survey and roadmap.
 
 ## Creative video studio (opt-in)
 
-Start with `VILLAGE_VIDEO=1`. The core server stays zero-dependency; the video extension is plain Node + `ffmpeg`/`ffprobe` when available.
+Start with `VILLAGE_VIDEO=1`. The core server imports no third-party packages; the video extension is plain Node + `ffmpeg`/`ffprobe` when available.
 
 - **Quality floor** — every preset is 1080p or higher: `1080p60` (default), `1080p120`, `1440p60`, `4k60`, `4k120`. Lower resolutions are rejected.
 - **Agentic pipeline** — brief → director plan (hook, scenes, 5-aspect framing, limited transitions) → timeline → render → verify. `lib/video/pipeline.mjs`, `lib/video/render.mjs`, `lib/video/verify.mjs`.
