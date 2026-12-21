@@ -4,6 +4,7 @@ export type Actor = {
   face_texture?: string;
   skin?: string;
   hat?: 'cap' | 'phones' | 'none';
+  hair?: 'buns' | 'cap';
   voice?: string;
 };
 
@@ -24,9 +25,11 @@ export type Shot = {
   framing?: 'wide' | 'medium' | 'close';
   action?: 'wave' | 'reach' | 'look_up';
   card?: ShotCard;
+  stage?: {camera:number[][]; poses:Record<string,number[][]>; claw?:number[][]; coin?:number[][]; set?: 'pit'|'tray'|'console'; speaker?:string; link?:number; puppy?:number[][]};
 };
 
 export type Episode = {
+  style?: 'prize';
   title: string;
   scenes: Shot[];
   characters: Actor[];
