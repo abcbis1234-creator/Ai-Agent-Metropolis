@@ -1,18 +1,25 @@
-import type { Config } from '@remotion/cli/config';
+import { Config } from '@remotion/cli/config';
 import NodePolyfillPlugin from 'node-polyfill-webpack-plugin';
 import webpack from 'webpack';
 
 // Handle node: builtin imports (e.g. node:assert) from dependencies:
 // strip the node: scheme so bare-name fallbacks (polyfills) apply.
-export const config: Config = {
-  overrideWebpackConfig: (currentConfig) => ({
-    ...currentConfig,
-    plugins: [
-      ...(currentConfig.plugins ?? []),
-      new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
-        resource.request = resource.request.replace(/^node:/, '');
-      }),
-      new NodePolyfillPlugin(),
+Config.overrideWebpackConfig((currentConfig) => ({
+  ...currentConfig,
+  module: {
+    ...currentConfig.module,
+    rules: [
+      ...(currentConfig.module?.rules ?? []),
+      // Polyfill fallbacks are package directories; allow ESM modules in
+      // dependencies to resolve them the same way CommonJS modules do.
+      { test: /\.m?js$/, resolve: { fullySpecified: false } },
     ],
-  }),
-};
+  },
+  plugins: [
+    ...(currentConfig.plugins ?? []),
+    new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
+      resource.request = resource.request.replace(/^node:/, '');
+    }),
+    new NodePolyfillPlugin(),
+  ],
+}));
