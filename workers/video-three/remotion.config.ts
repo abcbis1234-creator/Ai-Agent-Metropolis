@@ -23,3 +23,6 @@ Config.overrideWebpackConfig((currentConfig) => ({
     new NodePolyfillPlugin(),
   ],
 }));
+
+// Default to software WebGL on CPU workers. CLI flags may override this.
+Config.setChromiumOpenGlRenderer('swangle');

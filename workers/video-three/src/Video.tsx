@@ -1,39 +1,34 @@
-import { useVideoConfig, useCurrentFrame, AbsoluteFill, Sequence } from 'remotion';
-import { ThreeCanvas } from '@remotion/three';
-import { Scene } from './Scene';
+import {useVideoConfig, useCurrentFrame, AbsoluteFill} from 'remotion';
+import {ThreeCanvas} from '@remotion/three';
+import {Scene} from './Scene';
+import type {Episode} from './types';
 
-type Caption = { word: string; start_time: number; end_time: number };
-type VideoProps = { episode: any };
+export type VideoProps = {episode: Episode; showCaptions?: boolean};
 
-export function Video({ episode }: VideoProps) {
-  const { width, height, fps, durationInFrames } = useVideoConfig();
+export function Video({episode, showCaptions = true}: VideoProps) {
+  const {width, height, fps} = useVideoConfig();
   const frame = useCurrentFrame();
   const t = frame / fps;
-  const caps: Caption[] = Array.isArray(episode?.captions) ? episode.captions : [];
-  const idx = caps.findIndex((c) => t >= c.start_time && t < c.end_time);
-  const window = idx >= 0 ? caps.slice(Math.max(0, idx - 1), idx + 3) : [];
-
+  const caps = episode.captions ?? [];
+  const idx = showCaptions ? caps.findIndex(c => t >= c.start_time && t < c.end_time) : -1;
+  const start = Math.floor(idx / 3) * 3;
   return (
-    <div style={{ width, height, background: '#0b0d12', position: 'relative', overflow: 'hidden' }}>
-      <AbsoluteFill>
-        <Sequence style={{ width, height }} durationInFrames={durationInFrames} width={width} height={height}>
-          <ThreeCanvas width={width} height={height} gl={{ antialias: true }} camera={{ position: [6, 5, 8], fov: 45 }}>
-            <Scene episode={episode} frame={frame} />
-          </ThreeCanvas>
-        </Sequence>
-      </AbsoluteFill>
+    <AbsoluteFill style={{background: '#101733'}}>
+      <ThreeCanvas width={width} height={height} gl={{antialias: true}} camera={{position: [0, 2, 8], fov: 40}}>
+        <Scene episode={episode} frame={frame} />
+      </ThreeCanvas>
       {idx >= 0 && (
-        <div style={{ position: 'absolute', left: '6%', right: '6%', bottom: '16%', display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap', fontFamily: 'system-ui, sans-serif' }}>
-          {window.map((c, wi) => {
-            const isActive = wi === Math.min(1, idx) || (idx === 0 && wi === 0);
-            return (
-              <span key={`${c.start_time}-${wi}`} style={{ background: isActive ? '#4f8cff' : 'rgba(15,23,42,0.82)', color: '#ffffff', fontSize: isActive ? 46 : 34, fontWeight: 800, padding: '4px 12px', borderRadius: 10, transform: isActive ? 'scale(1.12)' : 'scale(1)' }}>
-                {c.word}
-              </span>
-            );
-          })}
+        <div style={{position: 'absolute', left: '7%', right: '14%', bottom: '23%', display: 'flex',
+          justifyContent: 'center', gap: 18, flexWrap: 'wrap', fontFamily: 'sans-serif',
+          fontWeight: 900, fontSize: 68, textTransform: 'uppercase',
+          WebkitTextStroke: '13px #13142b', paintOrder: 'stroke fill', textShadow: '0 9px 0 #13142b'}}>
+          {caps.slice(start, start + 3).map((c, i) => (
+            <span key={start + i} style={{color: start + i === idx ? '#ffe157' : 'white', overflowWrap: 'anywhere', maxWidth: '100%'}}>
+              {c.word}
+            </span>
+          ))}
         </div>
       )}
-    </div>
+    </AbsoluteFill>
   );
 }
