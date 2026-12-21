@@ -4,6 +4,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve, sep, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { loadEnvSync } from './lib/env.mjs';
+loadEnvSync();
 
 import { publicAgents } from './lib/agents.mjs';
 import { Store, recoverInterruptedRuns } from './lib/store.mjs';
