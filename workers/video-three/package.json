@@ -8,8 +8,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "render": "remotion render src/index.tsx Video out.mp4 --props ./episode.props.json",
-    "still": "remotion still src/index.tsx Video out.png --frame 0",
+    "render": "node ../../scripts/render-video.mjs episode.props.json workers/video-three/out.mp4",
+    "render:silent": "node ../../scripts/render-video.mjs episode.props.json workers/video-three/out.mp4 --silent",
+    "still": "remotion still src/index.tsx Video out.png --frame 0 --props ./episode.props.json",
     "types": "tsc --noEmit"
   },
   "dependencies": {
