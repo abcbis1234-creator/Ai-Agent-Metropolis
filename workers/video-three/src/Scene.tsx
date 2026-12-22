@@ -37,7 +37,9 @@ export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: numbe
     { x: -6, w: 2.4, h: 4.2, c: '#374151' }, { x: -3.2, w: 2, h: 5.6, c: '#4b5563' },
     { x: 3.4, w: 2.6, h: 4.8, c: '#1f2937' }, { x: 6.4, w: 2, h: 3.4, c: '#6366f1' },
   ];
-  const chars = episode.characters ?? [];
+  const allChars = episode.characters ?? [];
+  const castIds = Array.isArray(shot.cast) ? shot.cast : [shot.character_id].filter(Boolean);
+  const chars = allChars.filter((ch: any) => castIds.includes(ch.id));
 
   return (
     <>
@@ -72,7 +74,8 @@ export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: numbe
           </group>
         ))}
         {chars.map((ch: any, i: number) => {
-          const active = shot.character_id === ch.id;
+          const castIds = Array.isArray(shot.cast) ? shot.cast : [shot.character_id].filter(Boolean);
+          const active = castIds.includes(ch.id);
           const bob = active ? Math.abs(Math.sin(frame * 0.25 + i)) * 0.08 : 0;
           const gesture = active ? Math.sin(frame * 0.2 + i) * 0.35 : 0;
           const x = (i - (chars.length - 1) / 2) * 2.4;
