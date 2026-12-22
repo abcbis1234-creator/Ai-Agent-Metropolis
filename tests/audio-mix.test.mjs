@@ -6,7 +6,7 @@ test('audio-mix: stem order', () => {
   assert.deepEqual(stemOrder(), ['dialogue', 'sfx', 'ambience', 'music']);
 });
 
-test('audio-mix: build args include apad padding and sidechain', () => {
+test('audio-mix: build args include apad padding and atrim', () => {
   const args = build4StemMixArgs({
     dialoguePath: '/tmp/d.wav',
     sfxPath: '/tmp/sfx.wav',
@@ -16,17 +16,14 @@ test('audio-mix: build args include apad padding and sidechain', () => {
     durationSec: 96,
   });
   const s = args.join(' ');
-  // All 4 stems padded to 96s
+  // All 4 stems padded to 96s then trimmed to exactly 96s
   assert.match(s, /apad=pad_dur=96\.000/);
-  // Sidechain compression for 3 non-lead stems
-  assert.match(s, /sidechaincompress/);
-  // amix mixes 4 inputs (dialogue + 3 ducked)
+  assert.match(s, /atrim=duration=96\.000/);
+  assert.match(s, /asetpts=PTS-STARTPTS/);
+  // amix mixes 4 inputs
   assert.match(s, /amix=inputs=4/);
-  // Music ducked more aggressively (ratio 12)
-  assert.match(s, /ratio=12/);
-  // SFX/ambience ducked less (ratio 6)
-  assert.match(s, /ratio=6/);
   assert.equal(args.at(-1), '/tmp/out.m4a');
+  assert.equal(args[0], '-y');
 });
 
 test('audio-mix: missing stem throws', () => {

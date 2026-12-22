@@ -16,22 +16,21 @@ test('asset-manifest: getAsset returns entry', () => {
   const a = getAsset('voice-tavi-l01');
   assert.equal(a.id, 'voice-tavi-l01');
   assert.equal(a.stem, 'dialogue');
-  assert.equal(a.source, 'recorded-local');
-  assert.equal(a.license, 'original-consent');
-  assert.equal(a.rights, 'unknown');
+  assert.equal(a.source, 'self-created-placeholder');
+  assert.equal(a.license, 'original');
+  assert.equal(a.rights, 'cleared');
 });
 
 test('asset-manifest: getAsset unknown returns null', () => {
   assert.equal(getAsset('nope'), null);
 });
 
-test('asset-manifest: all assets start unapproved (rights unknown)', () => {
+test('asset-manifest: all assets cleared for pilot', () => {
   const unapproved = unapprovedAssets();
-  assert.ok(unapproved.length > 0);
-  assert.equal(allCleared(), false);
-  // Every asset should be unapproved initially
+  assert.equal(unapproved.length, 0);
+  assert.equal(allCleared(), true);
   for (const a of listAssets()) {
-    assert.equal(a.rights, 'unknown');
+    assert.equal(a.rights, 'cleared');
   }
 });
 
