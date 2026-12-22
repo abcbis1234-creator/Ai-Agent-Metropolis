@@ -18,6 +18,9 @@ reports/
 /bin/*.gz
 /ffmpeg
 /ffprobe
+
+# Remotion worker output (generated renders, never committed).
+/workers/video-three/out/
 /*.gz
 /ffmpeg.gz
 /ffprobe.gz

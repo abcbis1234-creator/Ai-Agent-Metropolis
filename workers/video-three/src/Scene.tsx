@@ -26,6 +26,13 @@ export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: numbe
     : { scale: 1, x: 0, r: 0 };
   const expr = shot.character_expression ?? 'neutral';
   const faceColor = ({ neutral: '#9ca3af', shocked: '#ef4444', smug: '#22c55e', crying: '#3b82f6', angry: '#dc2626', joyful: '#22c55e', fearful: '#d946ef' } as Record<string, string>)[expr] ?? '#9ca3af';
+
+  // Sound-cue flash: brief red flash on the frame a sound cue fires,
+  // so sound timing is visually verifiable in the render.
+  const cues = episode.soundCues ?? [];
+  const cueAtFrame = cues.find((c: any) => c.frame === frame);
+  const flash = cueAtFrame ? { scale: 1.15, color: '#ef4444' } : null;
+
   const buildings = [
     { x: -6, w: 2.4, h: 4.2, c: '#374151' }, { x: -3.2, w: 2, h: 5.6, c: '#4b5563' },
     { x: 3.4, w: 2.6, h: 4.8, c: '#1f2937' }, { x: 6.4, w: 2, h: 3.4, c: '#6366f1' },
@@ -37,6 +44,14 @@ export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: numbe
       <color attach="background" args={['#87ceeb']} />
       <ambientLight intensity={0.75} />
       <directionalLight position={[10, 20, 10]} intensity={1.4} />
+      {flash && (
+        <group scale={flash.scale} position={[0, 5, -10]}>
+          <mesh position={[0, 0, 0]}>
+            <boxGeometry args={[40, 40, 0.1]} />
+            <meshBasicMaterial color={flash.color} transparent={true} opacity={0.3} />
+          </mesh>
+        </group>
+      )}
       <group scale={cam.scale} position={[cam.x, 0, 0]} rotation-z={cam.r}>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
           <planeGeometry args={[50, 50]} />
