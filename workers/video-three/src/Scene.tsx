@@ -1,7 +1,9 @@
 // True 3D scene — pure function of (episode, frame). No useFrame: Remotion
 // renders exact frames, ThreeCanvas synchronizes capture. Only three.js
 // elements here; DOM overlays (captions) live in Video.tsx outside the Canvas.
-export function Scene({ episode, frame }: { episode: any; frame: number }) {
+import { GLBActor } from './GLBActor';
+
+export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: number; fps?: number }) {
   const scenes = episode.scenes ?? [];
   let cumulative = 0;
   let shot: any = null;
@@ -59,6 +61,15 @@ export function Scene({ episode, frame }: { episode: any; frame: number }) {
           const bob = active ? Math.abs(Math.sin(frame * 0.25 + i)) * 0.08 : 0;
           const gesture = active ? Math.sin(frame * 0.2 + i) * 0.35 : 0;
           const x = (i - (chars.length - 1) / 2) * 2.4;
+          // Opt-in GLB actor: load a vetted .glb and animate via the shared
+          // frame clock. Falls back to the procedural box character otherwise.
+          if (ch.glbSrc) {
+            return (
+              <group key={ch.id} position={[x, bob, 0]} scale={active ? 1.2 : 0.9}>
+                <GLBActor src={ch.glbSrc} clip={ch.clip} frame={frame} fps={fps} position={[0, 0, 0]} scale={1} />
+              </group>
+            );
+          }
           return (
             <group key={ch.id} position={[x, bob, 0]} scale={active ? 1.2 : 0.9}>
               <mesh position={[-0.22, 0.35, 0]}><boxGeometry args={[0.28, 0.7, 0.28]} /><meshStandardMaterial color="#1f2937" /></mesh>

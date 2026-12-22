@@ -17,7 +17,7 @@ export function Video({ episode }: VideoProps) {
       <AbsoluteFill>
         <Sequence style={{ width, height }} framesInSequence={durationInFrames} fps={fps} width={width} height={height}>
           <ThreeCanvas width={width} height={height} gl={{ antialias: true }} camera={{ position: [6, 5, 8], fov: 45 }}>
-            <Scene episode={episode} frame={frame} />
+            <Scene episode={episode} frame={frame} fps={fps} />
           </ThreeCanvas>
         </Sequence>
       </AbsoluteFill>
