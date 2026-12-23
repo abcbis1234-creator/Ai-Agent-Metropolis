@@ -30,7 +30,7 @@ Create a `.env` file (or export these):
 ```bash
 # Required for real provider
 GROQ_API_KEY=gsk_...          # from Groq console
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 
 # Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
 VILLAGE_PROVIDER=groq
@@ -73,7 +73,7 @@ Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator:
 Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
 
 ```bash
-GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile \
+GROQ_API_KEY=gsk_... GROQ_MODEL=openai/gpt-oss-120b \
   node eval/run.mjs --provider=groq --outcome
 ```
 
@@ -86,6 +86,10 @@ npm run verify   # lint + tests + evals + Eval Card + evaluator audit
 ```
 
 ---
+
+## Project roadmap
+
+The project-wide implementation sequence, current shipped capabilities, Deep Research security work, planned Chrome/Chromium browser worker, Proofbound, Omni-Image Engine, Living City, University, and production gates are tracked in the [Master Roadmap](docs/ROADMAP.md). The creative subsystem has its own detailed [Studio roadmap](docs/CREATIVE_RESEARCH.md).
 
 
 ## Roles
@@ -380,6 +384,21 @@ Set `VILLAGE_PROVIDER` to `mock`, `openai`, `ollama`, `anthropic`, `gemini`, or
 `deepseek`. Without configuration, the server defaults to `mock` (deterministic,
 no network). Gemini and DeepSeek use their native streaming APIs; DeepSeek also
 supports reasoning-content streaming through the OpenAI-compatible adapter.
+
+Google comes in three distinct pieces — keep them separate:
+
+- **Gemini (model provider)** — registry entry retained, but deliberately
+  *not* auto-routed: the model router and fallback chains skip it unless an
+  operator explicitly selects `VILLAGE_PROVIDER=gemini`.
+- **Google Search grounding (research)** — opt-in for `deep_research` via
+  `GOOGLE_SEARCH_GROUNDING=1` + `GEMINI_API_KEY`. Gemini is called only as a
+  search/grounding endpoint; returned URLs still pass the
+  `EXTERNAL_HTTP_ALLOWLIST` + filtration pipeline. (The older Custom Search
+  JSON API is closed to new customers — not used.) Quotas/costs depend on
+  model and account tier.
+- **Chrome (browser)** — not a model and not integrated. Browser automation
+  belongs in a separate Puppeteer/ChromeDriver-style tool, never in the
+  provider registry.
 
 Set `VILLAGE_API_TOKEN` to require `Authorization: Bearer <token>` on `/api/*`;
 query-string tokens are not accepted. Signed run exports require

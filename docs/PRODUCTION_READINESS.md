@@ -85,6 +85,6 @@ Maps the deep-research audit (pinned to an older main) to fixes on this branch.
   common; mechanical claims hard-block).
 - Whisper word-timing, Blender asset pipeline, and vision semantic gate are
   not implemented; planner timings + frame checks carry the pilot today.
-- Duplicate verification stacks (`lib/verification/` vs `lib/verify/`) —
-  both tested and green; consolidation still owed.
+- Verification stack consolidated: legacy `lib/verify/` deleted (zero
+  production importers); `lib/verification/` is the sole stack.
 - Real-provider benchmark numbers require a locally configured key in `.env`.

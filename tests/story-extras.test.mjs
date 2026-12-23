@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { captionsFromWords, transcribeAudio, whisperCliBackend } from '../lib/video/story/transcribe.mjs';
+import { captionsFromWords, transcribeAudio, whisperCliBackend, whisperCppBackend, parseWhisperCppWords } from '../lib/video/story/transcribe.mjs';
 import { buildBlenderScript, assessMeshReport, generateGlb } from '../lib/studio/blender-pipeline.mjs';
 import { assessFrames, runVisualGate } from '../lib/video/story/visual-gate.mjs';
 
@@ -27,6 +27,45 @@ test('whisper backend fails loudly with WHISPER_UNAVAILABLE when binary is missi
   await assert.rejects(
     () => whisperCliBackend('/tmp/narration.wav', { whisperBin: '/nonexistent/whisper-xyz' }),
     (e) => e.code === 'WHISPER_UNAVAILABLE',
+  );
+});
+
+test('parseWhisperCppWords groups token timings into words', () => {
+  const json = {
+    transcription: [{
+      offsets: { from: 0, to: 1200 },
+      text: ' And so, my fellow Americans',
+      tokens: [
+        { text: '[_BEG_]', offsets: { from: 0, to: 0 } },
+        { text: ' And', offsets: { from: 320, to: 320 } },
+        { text: ' so', offsets: { from: 330, to: 530 } },
+        { text: ',', offsets: { from: 530, to: 540 } },
+        { text: ' my', offsets: { from: 600, to: 700 } },
+        { text: ' fellow', offsets: { from: 710, to: 1000 } },
+        { text: ' Amer', offsets: { from: 1010, to: 1100 } },
+        { text: 'icans', offsets: { from: 1100, to: 1200 } },
+      ],
+    }],
+  };
+  const words = parseWhisperCppWords(json);
+  assert.deepStrictEqual(words.map((w) => w.word), ['And', 'so,', 'my', 'fellow', 'Americans']);
+  assert.strictEqual(words[0].start_time, 0.32);
+  assert.strictEqual(words[1].end_time, 0.54);
+  assert.strictEqual(words[4].end_time, 1.2);
+  // Segment-only fallback when tokens are absent.
+  const segOnly = parseWhisperCppWords({ transcription: [{ text: 'hello world', offsets: { from: 0, to: 900 } }] });
+  assert.deepStrictEqual(segOnly, [{ word: 'hello world', start_time: 0, end_time: 0.9 }]);
+  assert.deepStrictEqual(parseWhisperCppWords({}), []);
+});
+
+test('whisper-cpp backend fails loudly when binary or model is missing', async () => {
+  await assert.rejects(
+    () => whisperCppBackend('/tmp/narration.wav', { whisperBin: '/nonexistent/whisper-cli-xyz', model: '/tmp/any-model.bin' }),
+    (e) => e.code === 'WHISPER_UNAVAILABLE',
+  );
+  await assert.rejects(
+    () => whisperCppBackend('/tmp/narration.wav', { whisperBin: 'whisper-cli', model: null }),
+    (e) => e.code === 'WHISPER_UNAVAILABLE' && /model not found/.test(e.message),
   );
 });
 

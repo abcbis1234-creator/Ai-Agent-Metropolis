@@ -15,9 +15,14 @@ const els = {
 };
 const setStatus = (t) => (els.status.textContent = t ?? '');
 
+function apiToken() {
+  if (typeof window === 'undefined') return '';
+  return window.__VILLAGE_API_TOKEN__ || window.localStorage?.getItem('village_api_token') || '';
+}
+
 async function api(path, opts = {}) {
   const headers = { ...(opts.headers ?? {}) };
-  const token = typeof window !== 'undefined' && window.__VILLAGE_API_TOKEN__;
+  const token = apiToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(path, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
@@ -401,8 +406,11 @@ async function sendMessage(message) {
   els.transcript.append(bubble({ role: 'user', content: message })); scrollBottom();
 
   try {
+    const headers = { 'Content-Type': 'application/json' };
+    const token = apiToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(`/api/conversations/${state.conversationId}/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
+      method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ message }),
     });
     if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error ?? `HTTP ${res.status}`); }
 
@@ -547,12 +555,17 @@ function renderPaletteList(q) {
   }
 }
 
-els.composer.addEventListener('submit', (e) => {
+els.composer.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!state.conversationId) { setStatus('Create a conversation first.'); return; }
   const message = els.input.value.trim();
   if (!message) return;
-  els.input.value = ''; setStatus(''); sendMessage(message);
+  els.input.value = ''; setStatus('');
+  try {
+    // No conversation yet (fresh store, or boot hit an auth error): create
+    // one instead of dead-ending — a silent no-op Send reads as broken UI.
+    if (!state.conversationId) await newConversation();
+    await sendMessage(message);
+  } catch (err) { setStatus(err.message); }
 });
 els.newBtn.addEventListener('click', () => newConversation().catch((e) => setStatus(e.message)));
 els.godButtons?.addEventListener('click', (e) => {
@@ -604,9 +617,17 @@ document.addEventListener('keydown', (e) => {
 });
 
 (async function boot() {
+  // Each loader fails independently: one 401/500 (town, quota, agents) must
+  // not abort boot before a conversation exists — that left Send dead with
+  // only a small status line explaining why.
+  const step = async (name, fn) => { try { await fn(); } catch (err) { setStatus(`${name} failed to load: ${err.message}`); } };
+  await step('Agents', loadAgents);
+  await step('Town view', initTown);
+  await step('Conversations', loadConversations);
+  await step('Town', loadTown);
+  await step('Quota', loadQuota);
   try {
-    await loadAgents(); await initTown(); await loadConversations(); await loadTown(); await loadQuota();
     if (state.conversations.length > 0) await openConversation(state.conversations[0].id);
     else await newConversation();
-  } catch (err) { setStatus(`Boot failed: ${err.message}`); }
+  } catch (err) { setStatus(`Could not open a conversation: ${err.message}`); }
 })();

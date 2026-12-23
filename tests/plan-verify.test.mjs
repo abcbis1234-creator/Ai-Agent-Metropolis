@@ -41,3 +41,27 @@ test('verifyPlan rejects planner-only tools for builder role', () => {
   assert.equal(r.rejected.length, 1);
   assert.match(r.rejected[0].reason, /tool_not_in_registry: dispatch/);
 });
+
+test('verifyPlan accepts deep_research for planner role, rejects for builder', () => {
+  const step = { tool: 'deep_research', args: { topic: 'agent memory' } };
+  const planner = verifyPlan([step], security, { role: 'planner' });
+  assert.equal(planner.accepted.length, 1);
+  assert.equal(planner.rejected.length, 0);
+  const builder = verifyPlan([step], security, { role: 'builder' });
+  assert.equal(builder.accepted.length, 0);
+  assert.match(builder.rejected[0].reason, /tool_not_in_registry: deep_research/);
+  const byDefault = verifyPlan([step], security);
+  assert.equal(byDefault.accepted.length, 0, 'default role stays builder (restrictive)');
+});
+
+test('verifyPlan rejects deep_research without topic', () => {
+  const r = verifyPlan([{ tool: 'deep_research', args: {} }], security, { role: 'planner' });
+  assert.equal(r.accepted.length, 0);
+  assert.match(r.rejected[0].reason, /missing required arg/);
+});
+
+test('verifyPlan accepts write_artifact for builder and planner roles', () => {
+  const step = { tool: 'write_artifact', args: { name: 'out.py', content: 'x = 1\n' } };
+  assert.equal(verifyPlan([step], security, { role: 'planner' }).accepted.length, 1);
+  assert.equal(verifyPlan([step], security, { role: 'builder' }).accepted.length, 1);
+});

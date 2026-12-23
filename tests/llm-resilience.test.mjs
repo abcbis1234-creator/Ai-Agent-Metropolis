@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CircuitBreaker, chatStreamWithFallback, resetBreakers, probeProvider, probeAllProviders } from '../lib/llm.mjs';
+import { CircuitBreaker, chatStream, chatStreamWithFallback, resetBreakers, probeProvider, probeAllProviders } from '../lib/llm.mjs';
 import { runScout } from '../lib/scout.mjs';
 
 test('circuit breaker opens, half-opens, and closes', () => {
@@ -92,6 +92,24 @@ test('probeAllProviders caches briefly and force refreshes', async () => {
 });
 
 
+test('gemini/anthropic fail fast with a clear error when the API key is empty', async () => {
+  const savedGemini = process.env.GEMINI_API_KEY;
+  const savedAnthropic = process.env.ANTHROPIC_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  try {
+    for (const provider of ['gemini', 'anthropic']) {
+      await assert.rejects(
+        async () => { for await (const _ of chatStream({ provider, system: 's', messages: [{ role: 'user', content: 'hi' }] })) {} },
+        (err) => err.code === 'NO_API_KEY' && /is not set/.test(err.message),
+      );
+    }
+  } finally {
+    if (savedGemini !== undefined) process.env.GEMINI_API_KEY = savedGemini;
+    if (savedAnthropic !== undefined) process.env.ANTHROPIC_API_KEY = savedAnthropic;
+  }
+});
+
 test('scout propagates AbortError instead of returning a fallback report', async () => {
   const ac = new AbortController();
   ac.abort();
@@ -99,4 +117,17 @@ test('scout propagates AbortError instead of returning a fallback report', async
     () => runScout({ message: 'find something', provider: 'mock', signal: ac.signal }),
     (err) => err.name === 'AbortError',
   );
+});
+
+test('hf provider fails fast naming HF_API_TOKEN when unset (no unhandled kind)', async () => {
+  const saved = process.env.HF_API_TOKEN;
+  delete process.env.HF_API_TOKEN;
+  try {
+    await assert.rejects(
+      async () => { for await (const _ of chatStream({ provider: 'hf', system: 's', messages: [{ role: 'user', content: 'hi' }] })) {} },
+      (err) => /HF_API_TOKEN is not configured/.test(err.message) && !/unhandled kind/.test(err.message),
+    );
+  } finally {
+    if (saved !== undefined) process.env.HF_API_TOKEN = saved;
+  }
 });

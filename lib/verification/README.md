@@ -13,12 +13,12 @@ and server. New code imports from here.
 | `readset-tracker.mjs` | Read-set staleness tracking (Weft) |
 | `failure-localizer.mjs` | Step-level failure localization (AgentRx) |
 
-## Legacy parallel stack: `lib/verify/`
+## Legacy parallel stack: removed
 
-A second session built parallel equivalents (`admissibility.mjs`,
-`claim-ledger.mjs`, `envelope.mjs`, `verification-gate.mjs`) with different
-APIs. Both stacks are tested and green, but only `lib/verification/` is wired
-into the orchestrator/server. Consolidation rule: new code imports from
-`lib/verification/`; `lib/verify/` is frozen legacy until its session lands,
-then per-concept winners are picked and the loser is deleted (tests ported).
-Do not import both stacks in one feature.
+A second session formerly built parallel equivalents under `lib/verify/`
+(`admissibility.mjs`, `claim-ledger.mjs`, `envelope.mjs`,
+`verification-gate.mjs`) with different APIs. It had zero production
+importers and was deleted once the canonical stack here landed its own
+tests (`tests/verification-stack.test.mjs`, `tests/claim-gate.test.mjs`).
+This directory is the sole verification stack: new code imports from
+`lib/verification/` only.

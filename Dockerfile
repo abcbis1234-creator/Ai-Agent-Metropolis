@@ -1,10 +1,12 @@
-FROM node:26-alpine
+# Pinned to the CI/engines major (22) — the previous node:26-alpine float
+# drifted ahead of what CI actually tests.
+FROM node:22-alpine
 
 WORKDIR /app
 
-# Install runtime dependencies only (zero npm runtime deps, but we need the
-# app source and a minimal production footprint).
-COPY package.json ./
+# Install runtime dependencies from the committed lockfile (reproducible).
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY server.mjs ./
 COPY lib ./lib
 COPY public ./public

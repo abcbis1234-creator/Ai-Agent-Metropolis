@@ -31,6 +31,7 @@ jobs:
           node-version: '22'
 
       - name: Run the complete repository verification suite
+        run: npm ci --ignore-scripts
         run: npm run verify
 
       - name: Publish evaluation summary

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Load the local .env before provider modules read process.env.
+import '../lib/env.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +34,7 @@ async function main() {
     throw new Error('GENESIS_RELEASE_FIXTURES_DIR must be outside the repository so release prompts and answers are not committed');
   }
   const transferModel = requiredEnv('GROQ_TRANSFER_MODEL');
-  const primaryModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+  const primaryModel = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
   if (transferModel === primaryModel) throw new Error('GROQ_TRANSFER_MODEL must differ from GROQ_MODEL');
 
   const statePath = resolve(process.env.GENESIS_STATE_FILE || resolve(root, 'data/state.json'));
