@@ -30,7 +30,7 @@
     "@types/three": "^0.187.0",
     "node-polyfill-webpack-plugin": "^4.1.0",
     "typescript": "^5.9.3",
-    "webpack": "5.105.0"
+    "webpack": "5.114.1"
   },
   "keywords": [
     "remotion",
