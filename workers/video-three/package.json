@@ -5,9 +5,11 @@
   "description": "Three.js + Remotion rendering worker for Metropolis 3D Story Engine",
   "main": "src/index.tsx",
   "scripts": {
-    "render": "remotion render src/index.tsx Video out.mp4 --props ./episode.props.json",
+    "render": "npm run preflight && remotion render src/index.tsx Video out.mp4 --props ./episode.props.json",
     "still": "remotion still src/index.tsx Video out.png --frame 0",
-    "types": "tsc --noEmit"
+    "types": "tsc --noEmit",
+    "preflight": "node scripts/preflight.mjs episode.props.json",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^8.15.0",
