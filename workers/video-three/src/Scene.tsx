@@ -1,7 +1,9 @@
 // True 3D scene — pure function of (episode, frame). No useFrame: Remotion
 // renders exact frames, ThreeCanvas synchronizes capture. Only three.js
 // elements here; DOM overlays (captions) live in Video.tsx outside the Canvas.
-export function Scene({ episode, frame }: { episode: any; frame: number }) {
+import { GLBActor } from './GLBActor';
+
+export function Scene({ episode, frame, fps = 30 }: { episode: any; frame: number; fps?: number }) {
   const scenes = episode.scenes ?? [];
   let cumulative = 0;
   let shot: any = null;
@@ -24,17 +26,34 @@ export function Scene({ episode, frame }: { episode: any; frame: number }) {
     : { scale: 1, x: 0, r: 0 };
   const expr = shot.character_expression ?? 'neutral';
   const faceColor = ({ neutral: '#9ca3af', shocked: '#ef4444', smug: '#22c55e', crying: '#3b82f6', angry: '#dc2626', joyful: '#22c55e', fearful: '#d946ef' } as Record<string, string>)[expr] ?? '#9ca3af';
+
+  // Sound-cue flash: brief red flash on the frame a sound cue fires,
+  // so sound timing is visually verifiable in the render.
+  const cues = episode.soundCues ?? [];
+  const cueAtFrame = cues.find((c: any) => c.frame === frame);
+  const flash = cueAtFrame ? { scale: 1.15, color: '#ef4444' } : null;
+
   const buildings = [
     { x: -6, w: 2.4, h: 4.2, c: '#374151' }, { x: -3.2, w: 2, h: 5.6, c: '#4b5563' },
     { x: 3.4, w: 2.6, h: 4.8, c: '#1f2937' }, { x: 6.4, w: 2, h: 3.4, c: '#6366f1' },
   ];
-  const chars = episode.characters ?? [];
+  const allChars = episode.characters ?? [];
+  const castIds = Array.isArray(shot.cast) ? shot.cast : [shot.character_id].filter(Boolean);
+  const chars = allChars.filter((ch: any) => castIds.includes(ch.id));
 
   return (
     <>
       <color attach="background" args={['#87ceeb']} />
       <ambientLight intensity={0.75} />
       <directionalLight position={[10, 20, 10]} intensity={1.4} />
+      {flash && (
+        <group scale={flash.scale} position={[0, 5, -10]}>
+          <mesh position={[0, 0, 0]}>
+            <boxGeometry args={[40, 40, 0.1]} />
+            <meshBasicMaterial color={flash.color} transparent={true} opacity={0.3} />
+          </mesh>
+        </group>
+      )}
       <group scale={cam.scale} position={[cam.x, 0, 0]} rotation-z={cam.r}>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
           <planeGeometry args={[50, 50]} />
@@ -55,10 +74,20 @@ export function Scene({ episode, frame }: { episode: any; frame: number }) {
           </group>
         ))}
         {chars.map((ch: any, i: number) => {
-          const active = shot.character_id === ch.id;
+          const castIds = Array.isArray(shot.cast) ? shot.cast : [shot.character_id].filter(Boolean);
+          const active = castIds.includes(ch.id);
           const bob = active ? Math.abs(Math.sin(frame * 0.25 + i)) * 0.08 : 0;
           const gesture = active ? Math.sin(frame * 0.2 + i) * 0.35 : 0;
           const x = (i - (chars.length - 1) / 2) * 2.4;
+          // Opt-in GLB actor: load a vetted .glb and animate via the shared
+          // frame clock. Falls back to the procedural box character otherwise.
+          if (ch.glbSrc) {
+            return (
+              <group key={ch.id} position={[x, bob, 0]} scale={active ? 1.2 : 0.9}>
+                <GLBActor src={ch.glbSrc} clip={ch.clip} frame={frame} fps={fps} position={[0, 0, 0]} scale={1} />
+              </group>
+            );
+          }
           return (
             <group key={ch.id} position={[x, bob, 0]} scale={active ? 1.2 : 0.9}>
               <mesh position={[-0.22, 0.35, 0]}><boxGeometry args={[0.28, 0.7, 0.28]} /><meshStandardMaterial color="#1f2937" /></mesh>

@@ -6,6 +6,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve, sep, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { loadEnvSync } from './lib/env.mjs';
+loadEnvSync();
 
 import { publicAgents } from './lib/agents.mjs';
 import { Store, recoverInterruptedRuns } from './lib/store.mjs';
@@ -1509,6 +1511,63 @@ async function handleVideo(req, res, url, ctx, user) {
         return sendError(res, 500, e.message);
       }
     }
+  }
+  if (seg[0] === 'episode' && seg.length === 2 && seg[1] === 'create' && method === 'POST') {
+    const body = await readJson(req, 256 * 1024);
+    if (typeof body.audio_script !== 'string' || !body.audio_script.trim()) return sendError(res, 422, 'audio_script required');
+    const shotPlan = await import('./lib/video/story/shot-plan.mjs');
+    const worldBible = await import('./lib/video/story/world-bible.mjs');
+    const episodeToProps = await import('./lib/video/story/episode-to-props.mjs');
+    const bible = worldBible.makeWorldBible();
+    const charList = Array.isArray(body.characters) ? body.characters : [
+      { id: 'metri', color: '#14b8a6', face_texture: 'neutral' },
+      { id: 'critic_1', color: '#ef4444', face_texture: 'smug' },
+    ];
+    for (const c of charList) bible.upsertCharacter(c.id, c);
+    const planner = new shotPlan.ShotPlanner(bible);
+    const result = planner.buildEpisode({ title: body.title ?? 'In This City', audio_script: body.audio_script, characters: charList, townId: body.townId ?? 'metropolis_1', location: body.location ?? 'town-square' });
+    if (!result.episode) {
+      return sendError(res, 422, `episode validation failed: ${result.validation.errors.map((e) => e.message).join('; ')}`);
+    }
+    const props = episodeToProps.episodeToProps(result.episode, { world: { town: body.townId ?? 'metropolis_1', location: body.location ?? 'town-square' } });
+    if (!props.renderReady) return sendError(res, 422, 'episode is not render-ready');
+    return sendJson(res, 201, { episode: props.episode, totalFrames: props.totalFrames, durationSec: props.durationSec, renderReady: props.renderReady, shots: result.shots });
+  }
+  if (seg[0] === 'episode' && seg.length === 2 && seg[1] === 'render' && method === 'POST') {
+    const body = await readJson(req, 1024 * 1024);
+    const episode = body.episode;
+    if (!episode || !Array.isArray(episode.scenes) || episode.scenes.length === 0) return sendError(res, 422, 'episode with scenes is required');
+    const episodeToProps = await import('./lib/video/story/episode-to-props.mjs');
+    const props = episodeToProps.episodeToProps(episode);
+    if (!props.renderReady) return sendError(res, 422, 'episode is not render-ready');
+    const { join, dirname } = await import('node:path');
+    const { mkdir } = await import('node:fs/promises');
+    const { spawn } = await import('node:child_process');
+    const { fileURLToPath } = await import('node:url');
+    const repoRoot = fileURLToPath(new URL('.', import.meta.url));
+    const videoThreeDir = join(repoRoot, 'workers/video-three');
+    const propsPath = join(videoThreeDir, body.propsPath ?? 'episode.props.json');
+    const outputPath = join(videoThreeDir, 'out', body.outputPath ?? 'episode.mp4');
+    await mkdir(join(videoThreeDir, 'out'), { recursive: true });
+    await episodeToProps.writeEpisodeProps(props.episode, propsPath);
+    const result = await new Promise((resolvePromise, reject) => {
+      let settled = false;
+      let stderr = '';
+      const child = spawn('npx', ['remotion', 'render', 'src/index.tsx', 'Video', outputPath, '--props', body.propsPath ?? 'episode.props.json'], {
+        cwd: videoThreeDir,
+        stdio: ['ignore', 'ignore', 'pipe'],
+        env: { ...process.env, NODE_ENV: 'production' },
+      });
+      const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 30 * 60 * 1000);
+      child.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000); });
+      child.on('error', (err) => { clearTimeout(timer); reject(new Error(`remotion render spawn failed: ${err.message}`)); });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolvePromise({ render: 'ok', outputPath, totalFrames: props.totalFrames, durationSec: props.durationSec });
+        else reject(new Error(`remotion render exited ${code}: ${stderr.slice(-1500)}`));
+      });
+    });
+    return sendJson(res, 200, result);
   }
   if (seg[0] === 'jobs' && seg.length === 2 && method === 'GET') {
     const job = projects.getJob(ctx.store, seg[1]);

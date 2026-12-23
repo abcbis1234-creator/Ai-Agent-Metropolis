@@ -12,6 +12,9 @@ import '../lib/env.mjs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadEnvSync } from '../lib/env.mjs';
+loadEnvSync();
+
 import { Store } from '../lib/store.mjs';
 import { Archivist } from '../lib/archivist.mjs';
 import { runTool, listToolsForRole } from '../lib/tools.mjs';

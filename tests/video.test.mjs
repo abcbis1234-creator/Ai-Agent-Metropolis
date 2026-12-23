@@ -291,3 +291,46 @@ test('audio mix applies volume and mute', () => {
   assert.equal(mix.tracks[1].volume, 0);
   assert.ok(audioMixFilter(mix).includes('volume='));
 });
+
+test('ffmpeg audio pads all tracks to timeline end (no early lead cut-off)', () => {
+  const tl = createTimeline({ quality: 'portrait1080' });
+  tl.tracks.push({ id: 'audio-2', kind: 'audio', clips: [] });
+  tl.tracks.push({ id: 'audio-3', kind: 'audio', clips: [] });
+  const d = addAsset(tl, { kind: 'audio', src: 'https://example.com/dialogue.wav', durationMs: 3000 });
+  const m = addAsset(tl, { kind: 'audio', src: 'https://example.com/music.wav', durationMs: 6000 });
+  const s = addAsset(tl, { kind: 'audio', src: 'https://example.com/sfx.wav', durationMs: 1000 });
+  const v = addAsset(tl, { kind: 'video', src: 'https://example.com/v.mp4', durationMs: 6000 });
+  addClip(tl, { assetId: v.id, trackId: 'video-1', in: 0, out: 6000, start: 0 });
+  addClip(tl, { assetId: d.id, trackId: 'audio-1', in: 0, out: 3000, start: 0 }); // ends before timeline end
+  addClip(tl, { assetId: m.id, trackId: 'audio-2', in: 0, out: 6000, start: 0 });
+  addClip(tl, { assetId: s.id, trackId: 'audio-3', in: 0, out: 1000, start: 0 });
+  const args = buildFfmpegArgs(tl, '/tmp/out.mp4');
+  const s2 = args.join(' ');
+  // Every audio track padded to full timeline length (6s)
+  assert.match(s2, /apad=pad_dur=6\.000/);
+  // Sidechain ducking present for music + sfx under dialogue
+  assert.match(s2, /sidechaincompress/);
+  // amix mixes dialogue + ducked music + ducked sfx (3 inputs)
+  assert.match(s2, /amix=inputs=3/);
+});
+
+test('ffmpeg audio uses unique sidechain keys per compressor', () => {
+  const tl = createTimeline({ quality: 'portrait1080' });
+  tl.tracks.push({ id: 'audio-2', kind: 'audio', clips: [] });
+  tl.tracks.push({ id: 'audio-3', kind: 'audio', clips: [] });
+  const d = addAsset(tl, { kind: 'audio', src: 'https://example.com/dialogue.wav', durationMs: 6000 });
+  const m1 = addAsset(tl, { kind: 'audio', src: 'https://example.com/m1.wav', durationMs: 6000 });
+  const m2 = addAsset(tl, { kind: 'audio', src: 'https://example.com/m2.wav', durationMs: 6000 });
+  const v = addAsset(tl, { kind: 'video', src: 'https://example.com/v.mp4', durationMs: 6000 });
+  addClip(tl, { assetId: v.id, trackId: 'video-1', in: 0, out: 6000, start: 0 });
+  addClip(tl, { assetId: d.id, trackId: 'audio-1', in: 0, out: 6000, start: 0 });
+  addClip(tl, { assetId: m1.id, trackId: 'audio-2', in: 0, out: 6000, start: 0 });
+  addClip(tl, { assetId: m2.id, trackId: 'audio-3', in: 0, out: 6000, start: 0 });
+  const args = buildFfmpegArgs(tl, '/tmp/out.mp4');
+  const s2 = args.join(' ');
+  // Unique key labels akey1 and akey2 (not one shared key)
+  assert.match(s2, /akey1/);
+  assert.match(s2, /akey2/);
+  // amix mixes 3 inputs: dialogue + 2 ducked
+  assert.match(s2, /amix=inputs=3/);
+});

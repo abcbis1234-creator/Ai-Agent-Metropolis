@@ -4,6 +4,9 @@ import '../lib/env.mjs';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { createHash } from 'node:crypto';
+import { loadEnvSync } from '../lib/env.mjs';
+loadEnvSync();
+
 import {
   loadGenerations, loadGeneration, saveGenerations, acceptGeneration,
   decideGeneration, verifyProvenanceChain, generationSummary,

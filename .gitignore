@@ -18,6 +18,9 @@ reports/
 /bin/*.gz
 /ffmpeg
 /ffprobe
+
+# Remotion worker output (generated renders, never committed).
+/workers/video-three/out/
 /*.gz
 /ffmpeg.gz
 /ffprobe.gz
@@ -31,6 +34,9 @@ reports/
 # Generated video renders (build artifacts, never committed).
 /workers/video-three/out.mp4
 /workers/video-three/out/
+
+# External assets (binary, machine-specific — obtain per asset-manifest.mjs).
+/assets/
 
 # Local copy of the full repo (was accidentally added as a broken submodule).
 metropolis/
