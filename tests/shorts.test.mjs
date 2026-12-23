@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -844,6 +844,17 @@ test('preview render builds visual cache, ASS captions, sidecars and copy-mode a
       () => assemble({ template: tpl, narration: slow, visualPath: r.visualPath, outputPath: join(dir, 'stale.mp4'), scale: 8 }),
       /cached visual is .* but current narration needs/,
     );
+
+    // Same ID, frame count and audio, different avatar. Both paths must reject stale pixels.
+    const styled = { ...tpl, avatar: { ...tpl.avatar, shirt: '#fd1188' } };
+    const opts = { template: styled, narration, visualPath: r.visualPath, outputPath: out, scale: 8 };
+    await assert.rejects(() => assemble(opts), /does not match the scene/);
+    const changed = await renderShort(opts);
+    assert.equal(changed.frames, r.frames);
+    assert.equal(changed.reusedVisual, false);
+    assert.equal((await renderShort({ ...opts, captions: false })).reusedVisual, true);
+    await truncate(r.visualPath, 64);
+    await assert.rejects(() => assemble(opts), /incomplete/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
