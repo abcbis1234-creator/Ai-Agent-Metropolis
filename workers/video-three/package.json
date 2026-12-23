@@ -11,6 +11,9 @@
     "render": "node ../../scripts/render-video.mjs episode.props.json workers/video-three/out.mp4",
     "render:silent": "node ../../scripts/render-video.mjs episode.props.json workers/video-three/out.mp4 --silent",
     "still": "remotion still src/index.tsx Video out.png --frame 0 --props ./episode.props.json",
+    "prize:check": "node ../../scripts/check-prize.mjs prize.props.json",
+    "prize:review": "npm run prize:check && remotion render src/index.tsx ShotReview out/prize-review --sequence --image-format=png --scale=0.25 --props=prize.props.json --concurrency=2",
+    "prize:render": "npm run prize:check && remotion render src/index.tsx Video out/prize.mp4 --props=prize.props.json --gl=swangle --concurrency=2 --crf=16",
     "types": "tsc --noEmit"
   },
   "dependencies": {

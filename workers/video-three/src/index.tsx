@@ -17,25 +17,46 @@ function episodeFrames(episode: VideoProps['episode']): number {
 }
 
 const Root = () => (
-  <Composition
-    id="Video"
-    component={Video}
-    durationInFrames={1}
-    fps={30}
-    width={1080}
-    height={1920}
-    defaultProps={{
-      showCaptions: true,
-      showCards: true,
-      episode: example.episode as unknown as VideoProps['episode'],
-    }}
-    calculateMetadata={({ props }: { props: VideoProps }) => ({
-      durationInFrames: episodeFrames(props.episode),
-      fps: 30,
-      width: 1080,
-      height: 1920,
-    })}
-  />
+  <>
+    <Composition
+      id="Video"
+      component={Video}
+      durationInFrames={1}
+      fps={30}
+      width={1080}
+      height={1920}
+      defaultProps={{
+        showCaptions: true,
+        showCards: true,
+        episode: example.episode as unknown as VideoProps['episode'],
+      }}
+      calculateMetadata={({ props }: { props: VideoProps }) => ({
+        durationInFrames: episodeFrames(props.episode),
+        props: { ...props, review: false },
+        fps: 30,
+        width: 1080,
+        height: 1920,
+      })}
+    />
+    <Composition
+      id="ShotReview"
+      component={Video}
+      durationInFrames={2}
+      fps={30}
+      width={1080}
+      height={1920}
+      defaultProps={{
+        showCaptions: true,
+        showCards: true,
+        review: true,
+        episode: example.episode as unknown as VideoProps['episode'],
+      }}
+      calculateMetadata={({ props }: { props: VideoProps }) => ({
+        durationInFrames: Math.max(1, 2 * props.episode.scenes.length),
+        props: { ...props, review: true },
+      })}
+    />
+  </>
 );
 
 registerRoot(Root);

@@ -1,3 +1,4 @@
+import {reviewFrames} from './arcade/motion.mjs';
 import {useMemo} from 'react';
 import {useVideoConfig, useCurrentFrame, AbsoluteFill} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
@@ -5,7 +6,7 @@ import {Scene} from './Scene';
 import {buildCaptionGroups, captionStateAt} from './captions.mjs';
 import type {Episode, Shot, ShotCard} from './types';
 
-export type VideoProps = {episode: Episode; showCaptions?: boolean; showCards?: boolean};
+export type VideoProps = {review?:boolean; episode: Episode; showCaptions?: boolean; showCards?: boolean};
 
 function shotAt(scenes: Shot[] | undefined, frame: number): {shot: Shot | null; local: number} {
   let cumulative = 0;
@@ -61,9 +62,11 @@ function CardOverlay({card, local, duration, fps}: {
   );
 }
 
-export function Video({episode, showCaptions = true, showCards = true}: VideoProps) {
+export function Video({episode, review=false, showCaptions = true, showCards = true}: VideoProps) {
   const {width, height, fps} = useVideoConfig();
-  const frame = useCurrentFrame();
+  const current = useCurrentFrame();
+  const frames = useMemo(()=>review?reviewFrames(episode.scenes):null,[review,episode.scenes]);
+  const frame = frames ? frames[current] : current;
   const t = frame / fps;
   const caps = episode.captions ?? [];
   const groups = useMemo(() => buildCaptionGroups(caps), [caps]);
@@ -95,11 +98,11 @@ export function Video({episode, showCaptions = true, showCards = true}: VideoPro
             background: 'linear-gradient(to top, rgba(4,6,20,0.88) 0%, rgba(4,6,20,0.5) 46%, rgba(4,6,20,0) 100%)',
           }}/>
           <div style={{
-            position: 'absolute', left: '5%', right: '5%', bottom: '16%',
+            position: 'absolute', left: episode.style==='prize'?'7%':'5%', right: episode.style==='prize'?'14%':'5%', bottom: episode.style==='prize'?'21%':'16%',
             display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'flex-end',
             columnGap: 22, rowGap: 0,
             fontFamily: 'Impact, "Arial Black", "Helvetica Neue", sans-serif', fontWeight: 900,
-            fontSize: 96, lineHeight: 1.0, letterSpacing: -1, textAlign: 'center', textTransform: 'uppercase',
+            fontSize: episode.style==='prize'?74:96, lineHeight: 1.0, letterSpacing: -1, textAlign: 'center', textTransform: 'uppercase',
             WebkitTextStroke: '14px #070a1e', paintOrder: 'stroke fill',
             textShadow: '0 10px 0 #070a1e, 0 0 36px rgba(255,150,70,0.38)',
           }}>

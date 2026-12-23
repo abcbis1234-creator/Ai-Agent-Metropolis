@@ -1,3 +1,4 @@
+import {Arcade} from './arcade/Arcade';
 import {useLayoutEffect} from 'react';
 import {useThree} from '@react-three/fiber';
 import type {Episode, Shot} from './types';
@@ -106,6 +107,7 @@ export function Scene({episode, frame}: {episode: Episode; frame: number}) {
   }
   if (!shot) return <color attach="background" args={['#050818']}/>;
   const progress = local / Math.max(1, shot.duration_frames - 1);
+  if (episode.style === "prize") return <Arcade episode={episode} frame={frame} shot={shot} progress={progress}/>;
   const cast = episode.characters ?? [];
   const speaker = cast.findIndex(c => c.id === shot?.character_id);
   const speakerX = speaker < 0 ? 0 : castX(speaker, cast.length);
