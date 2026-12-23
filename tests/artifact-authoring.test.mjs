@@ -5,6 +5,11 @@ import { artifactStore } from '../lib/evaluation/artifact-store.mjs';
 import { SecurityReviewer } from '../lib/security.mjs';
 import { gatherArtifacts, withArtifacts, finalizeAnswer } from '../lib/orchestrator.mjs';
 
+// The requirement-mode write_artifact test drives the openai provider with a
+// stubbed fetch; give it a dummy key (test-only) so chatStream does not fail
+// fast on the missing credential.
+process.env.OPENAI_API_KEY = process.env.OPENAI_API_KEY ?? 'test-openai-key';
+
 function sseResponse(text) {
   const sse = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`;
   return {

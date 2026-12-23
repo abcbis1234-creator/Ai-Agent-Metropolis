@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chatStreamWithFallback } from '../lib/llm.mjs';
 
+// These tests stub globalThis.fetch; give the openai provider a dummy key
+// (test-only) so chatStream does not fail fast on the missing credential.
+process.env.OPENAI_API_KEY = process.env.OPENAI_API_KEY ?? 'test-openai-key';
+
 function sseResponse(text) {
   const sse = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`;
   return { ok: true, status: 200, body: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(sse)); c.close(); } }) };

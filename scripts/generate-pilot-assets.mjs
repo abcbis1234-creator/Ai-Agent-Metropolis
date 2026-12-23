@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OUT = join(process.cwd(), 'assets', 'models');
@@ -81,7 +81,6 @@ const lockPos = new Float32Array([
 writeFileSync(join(OUT, 'locker-17-v1.glb'), buildGlb({ positions: lockPos, indices: taviIdx, baseColor: [0.22, 0.26, 0.31, 1.0] }));
 
 console.log('GLB models written to', OUT);
-const fs = require('node:fs');
-for (const f of fs.readdirSync(OUT)) {
-  console.log('  ', f, fs.statSync(join(OUT, f)).size, 'bytes');
+for (const f of readdirSync(OUT)) {
+  console.log('  ', f, statSync(join(OUT, f)).size, 'bytes');
 }

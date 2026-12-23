@@ -77,7 +77,7 @@ export async function renderEpisode(episodePath, outputPath = DEFAULT_OUTPUT, { 
   try {
     const result = spawnSync(
       'npx',
-      ['remotion', 'render', 'src/index.tsx', 'Video', resolvedOutput, `--props=./${jobId}.props.json`, '--overwrite', '--gl=angle'],
+      ['remotion', 'render', 'src/index.tsx', 'Video', resolvedOutput, `--props=./episode.${jobId}.props.json`, '--overwrite', '--gl=angle'],
       { cwd: VIDEO_DIR, stdio: 'inherit', timeout: 600_000, env: { ...process.env, NODE_ENV: 'production' } },
     );
     if (result.status !== 0) {
