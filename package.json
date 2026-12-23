@@ -3,9 +3,9 @@
     "version": "3.0.0",
     "private": true,
     "type": "module",
-    "description": "Multi-agent orchestration playground with 8 roles, streaming SSE, and zero dependencies.",
+    "description": "Multi-agent orchestration playground with 8 roles, streaming SSE, and one runtime dependency.",
     "engines": {
-        "node": ">=20"
+        "node": ">=22"
     },
     "bin": {
         "agent-village": "bin/cli.mjs",

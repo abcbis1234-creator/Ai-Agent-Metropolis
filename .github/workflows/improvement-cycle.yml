@@ -21,17 +21,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out the selected revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
 
       - name: Run the complete repository verification suite
-        run: npm ci --ignore-scripts
         run: npm run verify
 
       - name: Publish evaluation summary
@@ -46,7 +49,7 @@ jobs:
             echo "## Agent Metropolis — Continuous Improvement Cycle"
             echo
             echo "- **Result:** ${JOB_STATUS}"
-            echo "- **Revision:** `${REVISION}`"
+            echo "- **Revision:** \`${REVISION}\`"
             echo "- **Trigger:** ${TRIGGER}"
             echo "- **Scope:** lint, tests, idea-catalog validation, golden evaluation, security evaluation, evaluator self-test, and memory audit."
             echo

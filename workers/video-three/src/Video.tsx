@@ -2,20 +2,21 @@ import { useVideoConfig, useCurrentFrame, AbsoluteFill, Sequence } from 'remotio
 import { ThreeCanvas } from '@remotion/three';
 import { Scene } from './Scene';
 
+type Caption = { word: string; start_time: number; end_time: number };
 type VideoProps = { episode: any };
 
 export function Video({ episode }: VideoProps) {
   const { width, height, fps, durationInFrames } = useVideoConfig();
   const frame = useCurrentFrame();
   const t = frame / fps;
-  const caps = Array.isArray(episode?.captions) ? episode.captions : [];
+  const caps: Caption[] = Array.isArray(episode?.captions) ? episode.captions : [];
   const idx = caps.findIndex((c) => t >= c.start_time && t < c.end_time);
   const window = idx >= 0 ? caps.slice(Math.max(0, idx - 1), idx + 3) : [];
 
   return (
     <div style={{ width, height, background: '#0b0d12', position: 'relative', overflow: 'hidden' }}>
       <AbsoluteFill>
-        <Sequence style={{ width, height }} framesInSequence={durationInFrames} fps={fps} width={width} height={height}>
+        <Sequence style={{ width, height }} durationInFrames={durationInFrames} width={width} height={height}>
           <ThreeCanvas width={width} height={height} gl={{ antialias: true }} camera={{ position: [6, 5, 8], fov: 45 }}>
             <Scene episode={episode} frame={frame} fps={fps} />
           </ThreeCanvas>
