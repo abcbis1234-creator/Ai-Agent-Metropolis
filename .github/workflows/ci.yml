@@ -40,4 +40,6 @@ jobs:
           cache-dependency-path: workers/video-three/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run types
+      - name: Unified render entrypoint (worker npm run render -> scripts/render-video.mjs)
+        run: node ../../scripts/render-video.mjs --help
       - run: npx remotion bundle src/index.tsx --out-dir "$RUNNER_TEMP/video-three-bundle"

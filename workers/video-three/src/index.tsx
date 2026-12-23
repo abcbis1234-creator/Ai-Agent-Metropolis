@@ -26,7 +26,8 @@ const Root = () => (
     height={1920}
     defaultProps={{
       showCaptions: true,
-      episode: example.episode as VideoProps['episode'],
+      showCards: true,
+      episode: example.episode as unknown as VideoProps['episode'],
     }}
     calculateMetadata={({ props }: { props: VideoProps }) => ({
       durationInFrames: episodeFrames(props.episode),

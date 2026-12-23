@@ -5,22 +5,39 @@
     {
       "id": "metri",
       "color": "#14b8a6",
-      "face_texture": "neutral"
+      "face_texture": "neutral",
+      "voice": "en-US-AriaNeural",
+      "hat": "cap",
+      "skin": "#ffb98a"
     },
     {
       "id": "critic_1",
       "color": "#ef4444",
-      "face_texture": "smug"
+      "face_texture": "smug",
+      "voice": "en-US-GuyNeural",
+      "hat": "phones",
+      "skin": "#c98b64"
     }
   ],
   "scenes": [
     {
-      "text": "In this city no citizen may call itself an expert without proof",
-      "dialogue": "In this city no citizen may call itself an expert without proof",
+      "scene_id": "scene_1",
+      "text": "In this city no citizen may call itself an expert without proof.",
+      "dialogue": "In this city no citizen may call itself an expert without proof.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
+      "framing": "wide",
+      "action": "reach",
       "character_expression": "neutral",
+      "reactions": {
+        "critic_1": "neutral"
+      },
+      "card": {
+        "title": "IN THIS CITY",
+        "accent": "#ffb15c",
+        "position": "top"
+      },
       "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": false,
@@ -30,27 +47,39 @@
       "start_frame": 0
     },
     {
-      "text": "Metri arrived in the square with one small dream and a notebook",
-      "dialogue": "Metri arrived in the square with one small dream and a notebook",
+      "scene_id": "scene_2",
+      "text": "Metri arrived in the square with one small dream and a notebook.",
+      "dialogue": "Metri arrived in the square with one small dream and a notebook.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
-      "character_expression": "neutral",
-      "character_id": "critic_1",
+      "framing": "wide",
+      "action": "wave",
+      "character_expression": "joyful",
+      "reactions": {
+        "critic_1": "smug"
+      },
+      "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
-        "character_id": "critic_1"
+        "character_id": "metri"
       },
       "duration_frames": 150,
       "start_frame": 150
     },
     {
-      "text": "He wanted everyone to know he was a real Python engineer",
-      "dialogue": "He wanted everyone to know he was a real Python engineer",
+      "scene_id": "scene_3",
+      "text": "He wanted everyone to know he was a real Python engineer.",
+      "dialogue": "He wanted everyone to know he was a real Python engineer.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
+      "framing": "medium",
+      "action": "look_up",
       "character_expression": "neutral",
+      "reactions": {
+        "critic_1": "neutral"
+      },
       "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
@@ -60,12 +89,18 @@
       "start_frame": 300
     },
     {
-      "text": "But the critic was watching from beside the fountain",
-      "dialogue": "But the critic was watching from beside the fountain",
+      "scene_id": "scene_4",
+      "text": "But the critic was watching from beside the fountain.",
+      "dialogue": "But the critic was watching from beside the fountain.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
+      "framing": "close",
+      "action": "look_up",
       "character_expression": "neutral",
+      "reactions": {
+        "metri": "smug"
+      },
       "character_id": "critic_1",
       "continuity": {
         "mustMatchPrevious": true,
@@ -75,27 +110,39 @@
       "start_frame": 450
     },
     {
-      "text": "The critic smiled and asked one quiet question",
-      "dialogue": "The critic smiled and asked one quiet question",
+      "scene_id": "scene_5",
+      "text": "The critic smiled and asked one quiet question.",
+      "dialogue": "The critic smiled and asked one quiet question.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
-      "character_expression": "neutral",
-      "character_id": "metri",
+      "framing": "close",
+      "action": "wave",
+      "character_expression": "smug",
+      "reactions": {
+        "metri": "fearful"
+      },
+      "character_id": "critic_1",
       "continuity": {
         "mustMatchPrevious": true,
-        "character_id": "metri"
+        "character_id": "critic_1"
       },
       "duration_frames": 120,
       "start_frame": 570
     },
     {
-      "text": "Show me your proof said the critic very calmly",
-      "dialogue": "Show me your proof said the critic very calmly",
+      "scene_id": "scene_6",
+      "text": "Show me your proof said the critic very calmly.",
+      "dialogue": "Show me your proof said the critic very calmly.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
-      "character_expression": "neutral",
+      "framing": "close",
+      "action": "reach",
+      "character_expression": "smug",
+      "reactions": {
+        "metri": "angry"
+      },
       "character_id": "critic_1",
       "continuity": {
         "mustMatchPrevious": true,
@@ -105,12 +152,18 @@
       "start_frame": 690
     },
     {
-      "text": "So Metri opened his notebook and solved challenge after challenge",
-      "dialogue": "So Metri opened his notebook and solved challenge after challenge",
+      "scene_id": "scene_7",
+      "text": "So Metri opened his notebook and solved challenge after challenge.",
+      "dialogue": "So Metri opened his notebook and solved challenge after challenge.",
       "location": "town-square",
       "sound_cue": "ambience",
-      "camera_move": "static",
+      "camera_move": "push_in",
+      "framing": "medium",
+      "action": "reach",
       "character_expression": "neutral",
+      "reactions": {
+        "critic_1": "neutral"
+      },
       "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
@@ -120,27 +173,44 @@
       "start_frame": 810
     },
     {
-      "text": "Each answer was checked before it entered the town memory",
-      "dialogue": "Each answer was checked before it entered the town memory",
+      "scene_id": "scene_8",
+      "text": "Each answer was checked before it entered the town memory.",
+      "dialogue": "Each answer was checked before it entered the town memory.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
+      "framing": "wide",
+      "action": "look_up",
       "character_expression": "neutral",
-      "character_id": "critic_1",
+      "reactions": {
+        "critic_1": "smug"
+      },
+      "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
-        "character_id": "critic_1"
+        "character_id": "metri"
       },
       "duration_frames": 120,
       "start_frame": 930
     },
     {
-      "text": "Slowly the square filled with people who came to watch",
-      "dialogue": "Slowly the square filled with people who came to watch",
+      "scene_id": "scene_9",
+      "text": "Slowly the square filled with people who came to watch.",
+      "dialogue": "Slowly the square filled with people who came to watch.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "dutch_creep",
-      "character_expression": "neutral",
+      "framing": "wide",
+      "action": "wave",
+      "character_expression": "joyful",
+      "reactions": {
+        "critic_1": "joyful"
+      },
+      "card": {
+        "title": "SQUARE FILLED WITH",
+        "accent": "#ffb15c",
+        "position": "top"
+      },
       "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
@@ -150,12 +220,23 @@
       "start_frame": 1050
     },
     {
-      "text": "Suddenly the critic raised one hand and silence fell",
-      "dialogue": "Suddenly the critic raised one hand and silence fell",
+      "scene_id": "scene_10",
+      "text": "Suddenly the critic raised one hand and silence fell.",
+      "dialogue": "Suddenly the critic raised one hand and silence fell.",
       "location": "town-square",
       "sound_cue": "whoosh",
       "camera_move": "crash_zoom",
-      "character_expression": "neutral",
+      "framing": "close",
+      "action": "reach",
+      "character_expression": "shocked",
+      "reactions": {
+        "metri": "fearful"
+      },
+      "card": {
+        "title": "CRITIC RAISED ONE",
+        "accent": "#5ee7ff",
+        "position": "top"
+      },
       "character_id": "critic_1",
       "continuity": {
         "mustMatchPrevious": true,
@@ -165,42 +246,60 @@
       "start_frame": 1170
     },
     {
-      "text": "The critic nodded and stamped the certificate with a smile",
-      "dialogue": "The critic nodded and stamped the certificate with a smile",
+      "scene_id": "scene_11",
+      "text": "The critic nodded and stamped the certificate with a smile.",
+      "dialogue": "The critic nodded and stamped the certificate with a smile.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
-      "character_expression": "neutral",
-      "character_id": "metri",
-      "continuity": {
-        "mustMatchPrevious": true,
-        "character_id": "metri"
+      "framing": "close",
+      "action": "wave",
+      "character_expression": "smug",
+      "reactions": {
+        "metri": "fearful"
       },
-      "duration_frames": 120,
-      "start_frame": 1290
-    },
-    {
-      "text": "From that day nobody in town asked Metri for titles",
-      "dialogue": "From that day nobody in town asked Metri for titles",
-      "location": "town-square",
-      "sound_cue": "ambience",
-      "camera_move": "static",
-      "character_expression": "neutral",
       "character_id": "critic_1",
       "continuity": {
         "mustMatchPrevious": true,
         "character_id": "critic_1"
       },
       "duration_frames": 120,
-      "start_frame": 1410
+      "start_frame": 1290
     },
     {
-      "text": "Because here skill is not claimed it is earned every day",
-      "dialogue": "Because here skill is not claimed it is earned every day",
+      "scene_id": "scene_12",
+      "text": "From that day nobody in town asked Metri for titles.",
+      "dialogue": "From that day nobody in town asked Metri for titles.",
       "location": "town-square",
       "sound_cue": "ambience",
       "camera_move": "static",
+      "framing": "wide",
+      "action": "reach",
       "character_expression": "neutral",
+      "reactions": {
+        "critic_1": "smug"
+      },
+      "character_id": "metri",
+      "continuity": {
+        "mustMatchPrevious": true,
+        "character_id": "metri"
+      },
+      "duration_frames": 120,
+      "start_frame": 1410
+    },
+    {
+      "scene_id": "scene_13",
+      "text": "Because here skill is not claimed it is earned every day.",
+      "dialogue": "Because here skill is not claimed it is earned every day.",
+      "location": "town-square",
+      "sound_cue": "ambience",
+      "camera_move": "static",
+      "framing": "medium",
+      "action": "look_up",
+      "character_expression": "neutral",
+      "reactions": {
+        "critic_1": "neutral"
+      },
       "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
@@ -210,16 +309,27 @@
       "start_frame": 1530
     },
     {
-      "text": "And Metri kept learning one verified step at a time",
-      "dialogue": "And Metri kept learning one verified step at a time",
+      "scene_id": "scene_14",
+      "text": "And Metri kept learning one verified step at a time.",
+      "dialogue": "And Metri kept learning one verified step at a time.",
       "location": "town-square",
       "sound_cue": "ambience",
-      "camera_move": "static",
+      "camera_move": "push_in",
+      "framing": "close",
+      "action": "look_up",
       "character_expression": "neutral",
-      "character_id": "critic_1",
+      "reactions": {
+        "critic_1": "smug"
+      },
+      "card": {
+        "title": "METRI KEPT LEARNING",
+        "accent": "#5ee7ff",
+        "position": "top"
+      },
+      "character_id": "metri",
       "continuity": {
         "mustMatchPrevious": true,
-        "character_id": "critic_1"
+        "character_id": "metri"
       },
       "duration_frames": 120,
       "start_frame": 1680
@@ -229,222 +339,222 @@
     {
       "word": "In",
       "start_time": 0,
-      "end_time": 0.4
+      "end_time": 0.417
     },
     {
       "word": "this",
-      "start_time": 0.4,
-      "end_time": 0.8
+      "start_time": 0.417,
+      "end_time": 0.833
     },
     {
       "word": "city",
-      "start_time": 0.8,
-      "end_time": 1.2
+      "start_time": 0.833,
+      "end_time": 1.25
     },
     {
       "word": "no",
-      "start_time": 1.2,
-      "end_time": 1.6
+      "start_time": 1.25,
+      "end_time": 1.667
     },
     {
       "word": "citizen",
-      "start_time": 1.6,
-      "end_time": 2
+      "start_time": 1.667,
+      "end_time": 2.083
     },
     {
       "word": "may",
-      "start_time": 2,
-      "end_time": 2.4
+      "start_time": 2.083,
+      "end_time": 2.5
     },
     {
       "word": "call",
-      "start_time": 2.4,
-      "end_time": 2.8
+      "start_time": 2.5,
+      "end_time": 2.917
     },
     {
       "word": "itself",
-      "start_time": 2.8,
-      "end_time": 3.2
+      "start_time": 2.917,
+      "end_time": 3.333
     },
     {
       "word": "an",
-      "start_time": 3.2,
-      "end_time": 3.6
+      "start_time": 3.333,
+      "end_time": 3.75
     },
     {
       "word": "expert",
-      "start_time": 3.6,
-      "end_time": 4
+      "start_time": 3.75,
+      "end_time": 4.167
     },
     {
       "word": "without",
-      "start_time": 4,
-      "end_time": 4.4
+      "start_time": 4.167,
+      "end_time": 4.583
     },
     {
-      "word": "proof",
-      "start_time": 4.4,
-      "end_time": 4.8
+      "word": "proof.",
+      "start_time": 4.583,
+      "end_time": 5
     },
     {
       "word": "Metri",
       "start_time": 5,
-      "end_time": 5.4
+      "end_time": 5.417
     },
     {
       "word": "arrived",
-      "start_time": 5.4,
-      "end_time": 5.8
+      "start_time": 5.417,
+      "end_time": 5.833
     },
     {
       "word": "in",
-      "start_time": 5.8,
-      "end_time": 6.2
+      "start_time": 5.833,
+      "end_time": 6.25
     },
     {
       "word": "the",
-      "start_time": 6.2,
-      "end_time": 6.6
+      "start_time": 6.25,
+      "end_time": 6.667
     },
     {
       "word": "square",
-      "start_time": 6.6,
-      "end_time": 7
+      "start_time": 6.667,
+      "end_time": 7.083
     },
     {
       "word": "with",
-      "start_time": 7,
-      "end_time": 7.4
+      "start_time": 7.083,
+      "end_time": 7.5
     },
     {
       "word": "one",
-      "start_time": 7.4,
-      "end_time": 7.8
+      "start_time": 7.5,
+      "end_time": 7.917
     },
     {
       "word": "small",
-      "start_time": 7.8,
-      "end_time": 8.2
+      "start_time": 7.917,
+      "end_time": 8.333
     },
     {
       "word": "dream",
-      "start_time": 8.2,
-      "end_time": 8.6
+      "start_time": 8.333,
+      "end_time": 8.75
     },
     {
       "word": "and",
-      "start_time": 8.6,
-      "end_time": 9
+      "start_time": 8.75,
+      "end_time": 9.167
     },
     {
       "word": "a",
-      "start_time": 9,
-      "end_time": 9.4
+      "start_time": 9.167,
+      "end_time": 9.583
     },
     {
-      "word": "notebook",
-      "start_time": 9.4,
-      "end_time": 9.8
+      "word": "notebook.",
+      "start_time": 9.583,
+      "end_time": 10
     },
     {
       "word": "He",
       "start_time": 10,
-      "end_time": 10.433
+      "end_time": 10.455
     },
     {
       "word": "wanted",
-      "start_time": 10.433,
-      "end_time": 10.867
+      "start_time": 10.455,
+      "end_time": 10.909
     },
     {
       "word": "everyone",
-      "start_time": 10.867,
-      "end_time": 11.3
+      "start_time": 10.909,
+      "end_time": 11.364
     },
     {
       "word": "to",
-      "start_time": 11.3,
-      "end_time": 11.733
+      "start_time": 11.364,
+      "end_time": 11.818
     },
     {
       "word": "know",
-      "start_time": 11.733,
-      "end_time": 12.167
+      "start_time": 11.818,
+      "end_time": 12.273
     },
     {
       "word": "he",
-      "start_time": 12.167,
-      "end_time": 12.6
+      "start_time": 12.273,
+      "end_time": 12.727
     },
     {
       "word": "was",
-      "start_time": 12.6,
-      "end_time": 13.033
+      "start_time": 12.727,
+      "end_time": 13.182
     },
     {
       "word": "a",
-      "start_time": 13.033,
-      "end_time": 13.467
+      "start_time": 13.182,
+      "end_time": 13.636
     },
     {
       "word": "real",
-      "start_time": 13.467,
-      "end_time": 13.9
+      "start_time": 13.636,
+      "end_time": 14.091
     },
     {
       "word": "Python",
-      "start_time": 13.9,
-      "end_time": 14.333
+      "start_time": 14.091,
+      "end_time": 14.545
     },
     {
-      "word": "engineer",
-      "start_time": 14.333,
-      "end_time": 14.767
+      "word": "engineer.",
+      "start_time": 14.545,
+      "end_time": 15
     },
     {
       "word": "But",
       "start_time": 15,
-      "end_time": 15.433
+      "end_time": 15.444
     },
     {
       "word": "the",
-      "start_time": 15.433,
-      "end_time": 15.867
+      "start_time": 15.444,
+      "end_time": 15.889
     },
     {
       "word": "critic",
-      "start_time": 15.867,
-      "end_time": 16.3
+      "start_time": 15.889,
+      "end_time": 16.333
     },
     {
       "word": "was",
-      "start_time": 16.3,
-      "end_time": 16.733
+      "start_time": 16.333,
+      "end_time": 16.778
     },
     {
       "word": "watching",
-      "start_time": 16.733,
-      "end_time": 17.167
+      "start_time": 16.778,
+      "end_time": 17.222
     },
     {
       "word": "from",
-      "start_time": 17.167,
-      "end_time": 17.6
+      "start_time": 17.222,
+      "end_time": 17.667
     },
     {
       "word": "beside",
-      "start_time": 17.6,
-      "end_time": 18.033
+      "start_time": 17.667,
+      "end_time": 18.111
     },
     {
       "word": "the",
-      "start_time": 18.033,
-      "end_time": 18.467
+      "start_time": 18.111,
+      "end_time": 18.556
     },
     {
-      "word": "fountain",
-      "start_time": 18.467,
-      "end_time": 18.9
+      "word": "fountain.",
+      "start_time": 18.556,
+      "end_time": 19
     },
     {
       "word": "The",
@@ -482,54 +592,54 @@
       "end_time": 22.5
     },
     {
-      "word": "question",
+      "word": "question.",
       "start_time": 22.5,
       "end_time": 23
     },
     {
       "word": "Show",
       "start_time": 23,
-      "end_time": 23.433
+      "end_time": 23.444
     },
     {
       "word": "me",
-      "start_time": 23.433,
-      "end_time": 23.867
+      "start_time": 23.444,
+      "end_time": 23.889
     },
     {
       "word": "your",
-      "start_time": 23.867,
-      "end_time": 24.3
+      "start_time": 23.889,
+      "end_time": 24.333
     },
     {
       "word": "proof",
-      "start_time": 24.3,
-      "end_time": 24.733
+      "start_time": 24.333,
+      "end_time": 24.778
     },
     {
       "word": "said",
-      "start_time": 24.733,
-      "end_time": 25.167
+      "start_time": 24.778,
+      "end_time": 25.222
     },
     {
       "word": "the",
-      "start_time": 25.167,
-      "end_time": 25.6
+      "start_time": 25.222,
+      "end_time": 25.667
     },
     {
       "word": "critic",
-      "start_time": 25.6,
-      "end_time": 26.033
+      "start_time": 25.667,
+      "end_time": 26.111
     },
     {
       "word": "very",
-      "start_time": 26.033,
-      "end_time": 26.467
+      "start_time": 26.111,
+      "end_time": 26.556
     },
     {
-      "word": "calmly",
-      "start_time": 26.467,
-      "end_time": 26.9
+      "word": "calmly.",
+      "start_time": 26.556,
+      "end_time": 27
     },
     {
       "word": "So",
@@ -577,7 +687,7 @@
       "end_time": 30.6
     },
     {
-      "word": "challenge",
+      "word": "challenge.",
       "start_time": 30.6,
       "end_time": 31
     },
@@ -627,7 +737,7 @@
       "end_time": 34.6
     },
     {
-      "word": "memory",
+      "word": "memory.",
       "start_time": 34.6,
       "end_time": 35
     },
@@ -677,54 +787,54 @@
       "end_time": 38.6
     },
     {
-      "word": "watch",
+      "word": "watch.",
       "start_time": 38.6,
       "end_time": 39
     },
     {
       "word": "Suddenly",
       "start_time": 39,
-      "end_time": 39.433
+      "end_time": 39.444
     },
     {
       "word": "the",
-      "start_time": 39.433,
-      "end_time": 39.867
+      "start_time": 39.444,
+      "end_time": 39.889
     },
     {
       "word": "critic",
-      "start_time": 39.867,
-      "end_time": 40.3
+      "start_time": 39.889,
+      "end_time": 40.333
     },
     {
       "word": "raised",
-      "start_time": 40.3,
-      "end_time": 40.733
+      "start_time": 40.333,
+      "end_time": 40.778
     },
     {
       "word": "one",
-      "start_time": 40.733,
-      "end_time": 41.167
+      "start_time": 40.778,
+      "end_time": 41.222
     },
     {
       "word": "hand",
-      "start_time": 41.167,
-      "end_time": 41.6
+      "start_time": 41.222,
+      "end_time": 41.667
     },
     {
       "word": "and",
-      "start_time": 41.6,
-      "end_time": 42.033
+      "start_time": 41.667,
+      "end_time": 42.111
     },
     {
       "word": "silence",
-      "start_time": 42.033,
-      "end_time": 42.467
+      "start_time": 42.111,
+      "end_time": 42.556
     },
     {
-      "word": "fell",
-      "start_time": 42.467,
-      "end_time": 42.9
+      "word": "fell.",
+      "start_time": 42.556,
+      "end_time": 43
     },
     {
       "word": "The",
@@ -772,7 +882,7 @@
       "end_time": 46.6
     },
     {
-      "word": "smile",
+      "word": "smile.",
       "start_time": 46.6,
       "end_time": 47
     },
@@ -822,64 +932,64 @@
       "end_time": 50.6
     },
     {
-      "word": "titles",
+      "word": "titles.",
       "start_time": 50.6,
       "end_time": 51
     },
     {
       "word": "Because",
       "start_time": 51,
-      "end_time": 51.433
+      "end_time": 51.455
     },
     {
       "word": "here",
-      "start_time": 51.433,
-      "end_time": 51.867
+      "start_time": 51.455,
+      "end_time": 51.909
     },
     {
       "word": "skill",
-      "start_time": 51.867,
-      "end_time": 52.3
+      "start_time": 51.909,
+      "end_time": 52.364
     },
     {
       "word": "is",
-      "start_time": 52.3,
-      "end_time": 52.733
+      "start_time": 52.364,
+      "end_time": 52.818
     },
     {
       "word": "not",
-      "start_time": 52.733,
-      "end_time": 53.167
+      "start_time": 52.818,
+      "end_time": 53.273
     },
     {
       "word": "claimed",
-      "start_time": 53.167,
-      "end_time": 53.6
+      "start_time": 53.273,
+      "end_time": 53.727
     },
     {
       "word": "it",
-      "start_time": 53.6,
-      "end_time": 54.033
+      "start_time": 53.727,
+      "end_time": 54.182
     },
     {
       "word": "is",
-      "start_time": 54.033,
-      "end_time": 54.467
+      "start_time": 54.182,
+      "end_time": 54.636
     },
     {
       "word": "earned",
-      "start_time": 54.467,
-      "end_time": 54.9
+      "start_time": 54.636,
+      "end_time": 55.091
     },
     {
       "word": "every",
-      "start_time": 54.9,
-      "end_time": 55.333
+      "start_time": 55.091,
+      "end_time": 55.545
     },
     {
-      "word": "day",
-      "start_time": 55.333,
-      "end_time": 55.767
+      "word": "day.",
+      "start_time": 55.545,
+      "end_time": 56
     },
     {
       "word": "And",
@@ -927,12 +1037,612 @@
       "end_time": 59.6
     },
     {
-      "word": "time",
+      "word": "time.",
       "start_time": 59.6,
       "end_time": 60
     }
   ],
-  "created_at": 1796999777608,
+  "lights": [
+    {
+      "color": "#ffb15c",
+      "keys": [
+        {
+          "frame": 0,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 74,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 149,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 150,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 224,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 299,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 300,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 374,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 449,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 450,
+          "x": 0.15000000000000013,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 509,
+          "x": 0.05000000000000013,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 569,
+          "x": 0.20000000000000012,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 570,
+          "x": 0.15000000000000013,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 629,
+          "x": 0.05000000000000013,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 689,
+          "x": 0.20000000000000012,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 690,
+          "x": 0.15000000000000013,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 749,
+          "x": 0.05000000000000013,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 809,
+          "x": 0.20000000000000012,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 810,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 869,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 929,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 930,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 989,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1049,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1050,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1109,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1169,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1170,
+          "x": 0.15000000000000013,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1229,
+          "x": 0.05000000000000013,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1289,
+          "x": 0.20000000000000012,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1290,
+          "x": 0.15000000000000013,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1349,
+          "x": 0.05000000000000013,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1409,
+          "x": 0.20000000000000012,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1410,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1469,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1529,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1530,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1604,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1679,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1680,
+          "x": -2.05,
+          "y": 2.82,
+          "z": 0.45,
+          "scale": 0.78
+        },
+        {
+          "frame": 1739,
+          "x": -2.15,
+          "y": 2.98,
+          "z": 0.51,
+          "scale": 0.94
+        },
+        {
+          "frame": 1799,
+          "x": -1.9999999999999998,
+          "y": 2.76,
+          "z": 0.45,
+          "scale": 0.78
+        }
+      ]
+    },
+    {
+      "color": "#5ee7ff",
+      "keys": [
+        {
+          "frame": 0,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 74,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 149,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 150,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 224,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 299,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 300,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 374,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 449,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 450,
+          "x": 2.05,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 509,
+          "x": 2.15,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 569,
+          "x": 1.9999999999999998,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 570,
+          "x": 2.05,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 629,
+          "x": 2.15,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 689,
+          "x": 1.9999999999999998,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 690,
+          "x": 2.05,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 749,
+          "x": 2.15,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 809,
+          "x": 1.9999999999999998,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 810,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 869,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 929,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 930,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 989,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1049,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1050,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1109,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1169,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1170,
+          "x": 2.05,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1229,
+          "x": 2.15,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1289,
+          "x": 1.9999999999999998,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1290,
+          "x": 2.05,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1349,
+          "x": 2.15,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1409,
+          "x": 1.9999999999999998,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1410,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1469,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1529,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1530,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1604,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1679,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1680,
+          "x": -0.15000000000000013,
+          "y": 3.02,
+          "z": 0.35,
+          "scale": 0.78
+        },
+        {
+          "frame": 1739,
+          "x": -0.05000000000000013,
+          "y": 3.18,
+          "z": 0.41,
+          "scale": 0.94
+        },
+        {
+          "frame": 1799,
+          "x": -0.20000000000000012,
+          "y": 2.96,
+          "z": 0.35,
+          "scale": 0.78
+        }
+      ]
+    }
+  ],
+  "created_at": 1797852941620,
   "version": "1.0.0",
   "world": {
     "town": "metropolis",
