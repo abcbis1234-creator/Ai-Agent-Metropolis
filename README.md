@@ -141,6 +141,7 @@ Start with `VILLAGE_VIDEO=1`. The core server stays zero-dependency; the video e
 - **Agentic pipeline** — brief → director plan (hook, scenes, 5-aspect framing, limited transitions) → timeline → render → verify. `lib/video/pipeline.mjs`, `lib/video/render.mjs`, `lib/video/verify.mjs`.
 - **Clip sourcing** — licensed/public-domain hosts (Pexels, Pixabay, Wikimedia, Archive.org, NASA, Unsplash) are the safe default. Watermark stripping from TikTok/Pinterest is **off by default** and requires `VILLAGE_VIDEO_WATERMARK_STRIP=1` plus explicit consent; you are responsible for copyright and platform terms.
 - **Tools** — `video_timeline_create`, `video_timeline_add_asset`, `video_timeline_add_clip`, `video_plan_create`, `video_render_start`, `video_render_verify`, `video_watermark_strip`, `video_capabilities`.
+- **Roblox-style Shorts** — deterministic 9:16 obby/troll shorts rendered in code (software 3D → ffmpeg), with word-synced Edge TTS narration, ASS captions and a synthesized soundtrack: `npm run shorts -- list`. Architecture and measured defaults: [docs/SHORTS_STUDIO.md](docs/SHORTS_STUDIO.md); research notes: [docs/research/ROBLOX_SHORTS_RESEARCH.md](docs/research/ROBLOX_SHORTS_RESEARCH.md).
 
 When `ffmpeg` is missing, render returns `{ render: "unsupported", timeline }` so a client or another machine can render it. Director resolves an explicit `FFMPEG_PATH` / `FFPROBE_PATH` first, then `bin/ffmpeg` / `bin/ffprobe`, then `PATH`.
 
