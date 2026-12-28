@@ -16,21 +16,21 @@
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
-    "@remotion/cli": "4.0.550",
-    "@remotion/renderer": "4.0.550",
-    "@remotion/three": "4.0.550",
+    "@remotion/cli": "4.0.551",
+    "@remotion/renderer": "4.0.551",
+    "@remotion/three": "4.0.551",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "4.0.550",
+    "remotion": "4.0.551",
     "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "node-polyfill-webpack-plugin": "^4.1.0",
     "typescript": "^5.9.3",
-    "webpack": "5.105.0"
+    "webpack": "5.114.4"
   },
   "keywords": [
     "remotion",
