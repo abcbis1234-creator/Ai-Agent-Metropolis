@@ -18,18 +18,16 @@ test('contract: mock provider yields delta then done', async () => {
 test('contract: unknown provider throws', async () => {
   await assert.rejects(
     () => collect(chatStream({ provider: 'does-not-exist', system: 's', messages: [] })),
-    /unknown provider/,
+    /all providers failed/,
   );
 });
 
-test('contract: fallback skips unknown provider and uses mock', async () => {
-  const chunks = await collect(chatStreamWithFallback({
+test('contract: unknown live provider cannot turn into a mock success', async () => {
+  await assert.rejects(collect(chatStreamWithFallback({
     providers: ['does-not-exist', 'mock'],
     system: 's',
     messages: [{ role: 'user', content: 'hi' }],
-  }));
-  assert.ok(chunks.length >= 1, 'fell through to mock');
-  assert.equal(chunks[chunks.length - 1].done, true);
+  })), /all providers failed/);
 });
 
 test('contract: all-unknown chain fails with ALL_PROVIDERS_FAILED', async () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mockOpenAI } from './helpers/mock-openai.mjs';
-import { chatStream } from '../lib/llm.mjs';
+import { chatStreamTransport as chatStream } from '../lib/llm.mjs';
 
 function sseResponse(text) {
   const sse = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`;

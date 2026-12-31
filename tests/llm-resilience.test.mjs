@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CircuitBreaker, chatStream, chatStreamWithFallback, resetBreakers, probeProvider, probeAllProviders } from '../lib/llm.mjs';
+import { CircuitBreaker, chatStreamTransport as chatStream, chatStreamWithFallback, resetBreakers, probeProvider, probeAllProviders } from '../lib/llm.mjs';
 import { runScout } from '../lib/scout.mjs';
 
 test('circuit breaker opens, half-opens, and closes', () => {
@@ -31,17 +31,15 @@ test('circuit breaker opens, half-opens, and closes', () => {
   assert.equal(b.current(), 'closed');
 });
 
-test('fallback uses the next provider when one is unknown', async () => {
+test('governed fallback refuses mock after an unknown live provider', async () => {
   resetBreakers();
-  const chunks = [];
-  for await (const chunk of chatStreamWithFallback({
-    providers: ['does-not-exist', 'mock'],
-    system: 'hello',
-    messages: [{ role: 'user', content: 'hi' }],
-  })) {
-    if (chunk.delta) chunks.push(chunk.delta);
-  }
-  assert.ok(chunks.join('').length > 0);
+  await assert.rejects(async () => {
+    for await (const _ of chatStreamWithFallback({
+      providers: ['does-not-exist', 'mock'],
+      system: 'hello',
+      messages: [{ role: 'user', content: 'hi' }],
+    })) {}
+  }, /all providers failed/);
 });
 
 test('fallback rejects when every provider fails', async () => {

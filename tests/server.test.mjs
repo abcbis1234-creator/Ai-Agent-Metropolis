@@ -106,6 +106,9 @@ test('chat SSE includes schema version and monotonic event ids', async () => {
     assert.match(text, /id: 1\nevent: run_id/);
     assert.match(text, /"schemaVersion":1/);
     assert.match(text, /id: 2\nevent:/);
+    assert.match(text, /event: provider_route/);
+    assert.ok(text.includes('"simulated":true'));
+    assert.ok(text.includes('"stage":"outcome"'));
   } finally { server.close(); }
 });
 test('path traversal blocked', async () => {
@@ -550,4 +553,17 @@ test('GET /api/providers/quota returns provider quota dashboard', async () => {
     }
     assert.ok(body.groq, 'groq provider should be in quota dashboard');
   } finally { server.close(); }
+});
+
+test('route preview and chat admission reject an unapproved explicit provider', async () => {
+  const { server, base } = await start();
+  try {
+    const preview = await fetch(base+'/api/route', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:'debug python',context:{forceProvider:'openai',allowPaid:true}}) });
+    assert.equal(preview.status,200);assert.equal((await preview.json()).provider,null);
+    const c=await (await fetch(base+'/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+    const res=await fetch(base+'/api/conversations/'+c.id+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'test',provider:'openai'})});
+    assert.equal(res.status,422);
+    const catalog=await (await fetch(base+'/api/route')).json();
+    assert.equal(catalog.models.find(m=>m.id==='openai').eligible,false);
+  } finally {server.close();}
 });

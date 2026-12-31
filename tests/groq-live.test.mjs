@@ -7,7 +7,7 @@
 // Optional: GROQ_MODEL=<id> to override the default model.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatStream, resetBreakers } from '../lib/llm.mjs';
+import { chatStreamTransport as chatStream, resetBreakers } from '../lib/llm.mjs';
 
 const enabled = process.env.GROQ_LIVE_SMOKE === '1';
 

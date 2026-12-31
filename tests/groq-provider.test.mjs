@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chatStream, listProviders, providerChain, providerHealth, resetBreakers } from '../lib/llm.mjs';
+import { chatStreamTransport as chatStream, listProviders, providerChain, providerHealth, resetBreakers } from '../lib/llm.mjs';
 import { loadEnv, parseEnv } from '../lib/env.mjs';
 import { createGroqProvider } from '../lib/evaluation/providers/groq.mjs';
 
@@ -62,7 +62,7 @@ test('groq reports configured once GROQ_API_KEY is set, and leads its fallback c
     assert.equal(groq.configured, true);
     assert.equal(groq.hasKey, true);
     assert.equal(providerChain('groq')[0], 'groq');
-    assert.ok(providerChain('openai').includes('groq'), 'configured groq joins other chains');
+    assert.ok(!providerChain('openai').includes('groq'), 'credential alone does not authorize fallback');
   } finally {
     restoreGroqEnv(saved);
   }
