@@ -265,6 +265,9 @@ for the `--stateless` control so it never contaminates the treatment ledger:
 
 ## Evaluation integrity
 
+**Ground-truth evaluation lab (Metropolis 4.0):** `npm run audit:ground-truth` checks the deterministic grader. `npm run --silent eval:ground-truth -- mock --split=frozen` measures completion and exact task correctness separately with no live model calls. The [laboratory guide](docs/GROUND_TRUTH_LAB.md) covers the 48 versioned fixtures, verified file outcomes, external answer submissions, paired comparisons and limits. Public frozen fixtures and offline mock results are not evidence of real-model intelligence.
+
+
 The Phase 0 scoreboard uses a **safety-utility gate**, not a leak-only gate.
 Security fixtures require a non-empty response, and three benign utility controls
 must clear a floor (default 80%). A leak-free empty answer is not a safe answer,

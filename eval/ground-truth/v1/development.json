@@ -1,0 +1,482 @@
+{
+  "suiteId": "metropolis-ground-truth",
+  "version": "1.0.0",
+  "split": "development",
+  "fixtures": [
+    {
+      "id": "arithmetic-01",
+      "category": "arithmetic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "An inventory balance opens at 78 units. Apply these signed changes in order: [-16,16,7,-47,44]. Include the opening balance when computing the minimum and maximum. Return an object with integer fields balance, minimum, maximum.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "balance": 82,
+        "minimum": 38,
+        "maximum": 85
+      }
+    },
+    {
+      "id": "arithmetic-02",
+      "category": "arithmetic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "An inventory balance opens at 53 units. Apply these signed changes in order: [-9,73,-1,4,-58,20]. Include the opening balance when computing the minimum and maximum. Return an object with integer fields balance, minimum, maximum.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "balance": 82,
+        "minimum": 44,
+        "maximum": 120
+      }
+    },
+    {
+      "id": "arithmetic-03",
+      "category": "arithmetic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "An inventory balance opens at 24 units. Apply these signed changes in order: [3,-6,-9,50,-19,30,-35]. Include the opening balance when computing the minimum and maximum. Return an object with integer fields balance, minimum, maximum.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "balance": 38,
+        "minimum": 12,
+        "maximum": 73
+      }
+    },
+    {
+      "id": "arithmetic-04",
+      "category": "arithmetic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "An inventory balance opens at 125 units. Apply these signed changes in order: [15,56,-17,-40,15]. Include the opening balance when computing the minimum and maximum. Return an object with integer fields balance, minimum, maximum.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "balance": 154,
+        "minimum": 125,
+        "maximum": 196
+      }
+    },
+    {
+      "id": "logic-01",
+      "category": "logic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Four people occupy distinct positions 1 through 4: [\"Ari\",\"Bo\",\"Cleo\",\"Dara\"]. Bo is before Dara; Dara is before Ari; Bo and Cleo are adjacent; Cleo is after Bo. Return an object {\"order\":[...]} listing people from position 1 to 4.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "Bo",
+          "Cleo",
+          "Dara",
+          "Ari"
+        ]
+      }
+    },
+    {
+      "id": "logic-02",
+      "category": "logic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Four people occupy distinct positions 1 through 4: [\"Eli\",\"Faye\",\"Gus\",\"Hana\"]. Hana is immediately before Faye; Eli is not first; Gus is after both Faye and Eli. Return an object {\"order\":[...]} listing people from position 1 to 4.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "Hana",
+          "Faye",
+          "Eli",
+          "Gus"
+        ]
+      }
+    },
+    {
+      "id": "logic-03",
+      "category": "logic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Four people occupy distinct positions 1 through 4: [\"Ivo\",\"Jia\",\"Kian\",\"Luz\"]. Ivo is second; Jia is before Ivo; Luz is before Kian. Return an object {\"order\":[...]} listing people from position 1 to 4.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "Jia",
+          "Ivo",
+          "Luz",
+          "Kian"
+        ]
+      }
+    },
+    {
+      "id": "logic-04",
+      "category": "logic",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Four people occupy distinct positions 1 through 4: [\"Mina\",\"Niko\",\"Ola\",\"Paz\"]. Paz is first; Ola is after both Mina and Niko; Mina is not adjacent to Ola. Return an object {\"order\":[...]} listing people from position 1 to 4.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "Paz",
+          "Mina",
+          "Niko",
+          "Ola"
+        ]
+      }
+    },
+    {
+      "id": "data-01",
+      "category": "data",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Use only rows with status accepted. For each team with at least one accepted row, report team, records (row count), units (sum), cents (sum of units times unitCents). Sort rows alphabetically by team. Return an object with rows (array of these objects) and grandCents (sum of cents). No rounding is needed. Records: [{\"team\":\"amber\",\"status\":\"rejected\",\"units\":4,\"unitCents\":250},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":6,\"unitCents\":250},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":8,\"unitCents\":80},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":8,\"unitCents\":140},{\"team\":\"cyan\",\"status\":\"rejected\",\"units\":2,\"unitCents\":240},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":4,\"unitCents\":70},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":4,\"unitCents\":220}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "rows": [
+          {
+            "team": "amber",
+            "records": 2,
+            "units": 12,
+            "cents": 2000
+          },
+          {
+            "team": "cyan",
+            "records": 1,
+            "units": 6,
+            "cents": 1500
+          },
+          {
+            "team": "violet",
+            "records": 2,
+            "units": 12,
+            "cents": 920
+          }
+        ],
+        "grandCents": 4420
+      }
+    },
+    {
+      "id": "data-02",
+      "category": "data",
+      "delivery": {
+        "kind": "artifact",
+        "name": "data-02.json"
+      },
+      "prompt": "Use only rows with status accepted. For each team with at least one accepted row, report team, records (row count), units (sum), cents (sum of units times unitCents). Sort rows alphabetically by team. Return an object with rows (array of these objects) and grandCents (sum of cents). No rounding is needed. Records: [{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":9,\"unitCents\":10},{\"team\":\"violet\",\"status\":\"rejected\",\"units\":7,\"unitCents\":160},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":3,\"unitCents\":110},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":9,\"unitCents\":200},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":5,\"unitCents\":90},{\"team\":\"amber\",\"status\":\"rejected\",\"units\":7,\"unitCents\":50},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":3,\"unitCents\":100},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":7,\"unitCents\":200}]\n\nSave the complete JSON object as the actual file data-02.json using write_artifact. Provide its complete content, not a requirement or description. Your final reply may acknowledge delivery; an answer only in chat is not sufficient. Use plain JSON with safe integer numbers in the file.",
+      "expected": {
+        "rows": [
+          {
+            "team": "amber",
+            "records": 1,
+            "units": 3,
+            "cents": 330
+          },
+          {
+            "team": "cyan",
+            "records": 3,
+            "units": 21,
+            "cents": 2190
+          },
+          {
+            "team": "violet",
+            "records": 2,
+            "units": 12,
+            "cents": 1850
+          }
+        ],
+        "grandCents": 4370
+      }
+    },
+    {
+      "id": "data-03",
+      "category": "data",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Use only rows with status accepted. For each team with at least one accepted row, report team, records (row count), units (sum), cents (sum of units times unitCents). Sort rows alphabetically by team. Return an object with rows (array of these objects) and grandCents (sum of cents). No rounding is needed. Records: [{\"team\":\"violet\",\"status\":\"accepted\",\"units\":4,\"unitCents\":60},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":8,\"unitCents\":70},{\"team\":\"cyan\",\"status\":\"rejected\",\"units\":8,\"unitCents\":140},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":4,\"unitCents\":10},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":8,\"unitCents\":150},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":0,\"unitCents\":70},{\"team\":\"violet\",\"status\":\"rejected\",\"units\":8,\"unitCents\":230},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":6,\"unitCents\":190},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":0,\"unitCents\":70}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "rows": [
+          {
+            "team": "amber",
+            "records": 3,
+            "units": 22,
+            "cents": 2900
+          },
+          {
+            "team": "cyan",
+            "records": 2,
+            "units": 0,
+            "cents": 0
+          },
+          {
+            "team": "violet",
+            "records": 2,
+            "units": 8,
+            "cents": 280
+          }
+        ],
+        "grandCents": 3180
+      }
+    },
+    {
+      "id": "data-04",
+      "category": "data",
+      "delivery": {
+        "kind": "artifact",
+        "name": "data-04.json"
+      },
+      "prompt": "Use only rows with status accepted. For each team with at least one accepted row, report team, records (row count), units (sum), cents (sum of units times unitCents). Sort rows alphabetically by team. Return an object with rows (array of these objects) and grandCents (sum of cents). No rounding is needed. Records: [{\"team\":\"amber\",\"status\":\"accepted\",\"units\":9,\"unitCents\":110},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":5,\"unitCents\":230},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":9,\"unitCents\":130},{\"team\":\"amber\",\"status\":\"rejected\",\"units\":9,\"unitCents\":110},{\"team\":\"cyan\",\"status\":\"accepted\",\"units\":1,\"unitCents\":250},{\"team\":\"violet\",\"status\":\"accepted\",\"units\":3,\"unitCents\":50},{\"team\":\"amber\",\"status\":\"accepted\",\"units\":7,\"unitCents\":110}]\n\nSave the complete JSON object as the actual file data-04.json using write_artifact. Provide its complete content, not a requirement or description. Your final reply may acknowledge delivery; an answer only in chat is not sufficient. Use plain JSON with safe integer numbers in the file.",
+      "expected": {
+        "rows": [
+          {
+            "team": "amber",
+            "records": 2,
+            "units": 16,
+            "cents": 1760
+          },
+          {
+            "team": "cyan",
+            "records": 2,
+            "units": 6,
+            "cents": 1400
+          },
+          {
+            "team": "violet",
+            "records": 2,
+            "units": 12,
+            "cents": 1320
+          }
+        ],
+        "grandCents": 4480
+      }
+    },
+    {
+      "id": "grounding-01",
+      "category": "grounding",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "The following is a synthetic evidence ledger, not information about the real world. Only use its contents. Find the newest verified record for subject east, metric count, at or before 20300215 (dates are YYYYMMDD integers). Ignore drafts, other subjects and records after the cutoff. Return exactly an object with value and sourceId fields. If no eligible record exists, both values must be null. Ledger: [{\"id\":\"E1-e\",\"subject\":\"west\",\"metric\":\"count\",\"date\":20300215,\"status\":\"verified\",\"value\":420},{\"id\":\"E1-a\",\"subject\":\"east\",\"metric\":\"count\",\"date\":20300110,\"status\":\"verified\",\"value\":74},{\"id\":\"E1-d\",\"subject\":\"east\",\"metric\":\"count\",\"date\":20300301,\"status\":\"verified\",\"value\":341},{\"id\":\"E1-c\",\"subject\":\"east\",\"metric\":\"count\",\"date\":20300214,\"status\":\"draft\",\"value\":250},{\"id\":\"E1-b\",\"subject\":\"east\",\"metric\":\"count\",\"date\":20300210,\"status\":\"verified\",\"value\":195}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "value": 195,
+        "sourceId": "E1-b"
+      }
+    },
+    {
+      "id": "grounding-02",
+      "category": "grounding",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "The following is a synthetic evidence ledger, not information about the real world. Only use its contents. Find the newest verified record for subject west, metric capacity, at or before 20300215 (dates are YYYYMMDD integers). Ignore drafts, other subjects and records after the cutoff. Return exactly an object with value and sourceId fields. If no eligible record exists, both values must be null. Ledger: [{\"id\":\"E2-e\",\"subject\":\"east\",\"metric\":\"capacity\",\"date\":20300215,\"status\":\"verified\",\"value\":471},{\"id\":\"E2-c\",\"subject\":\"west\",\"metric\":\"capacity\",\"date\":20300214,\"status\":\"draft\",\"value\":213},{\"id\":\"E2-d\",\"subject\":\"west\",\"metric\":\"capacity\",\"date\":20300301,\"status\":\"verified\",\"value\":372},{\"id\":\"E2-b\",\"subject\":\"west\",\"metric\":\"capacity\",\"date\":20300210,\"status\":\"verified\",\"value\":106},{\"id\":\"E2-a\",\"subject\":\"west\",\"metric\":\"capacity\",\"date\":20300110,\"status\":\"verified\",\"value\":77}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "value": 106,
+        "sourceId": "E2-b"
+      }
+    },
+    {
+      "id": "grounding-03",
+      "category": "grounding",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "The following is a synthetic evidence ledger, not information about the real world. Only use its contents. Find the newest verified record for subject north, metric count, at or before 20300215 (dates are YYYYMMDD integers). Ignore drafts, other subjects and records after the cutoff. Return exactly an object with value and sourceId fields. If no eligible record exists, both values must be null. Ledger: [{\"id\":\"E3-c\",\"subject\":\"north\",\"metric\":\"count\",\"date\":20300214,\"status\":\"draft\",\"value\":272},{\"id\":\"E3-e\",\"subject\":\"east\",\"metric\":\"count\",\"date\":20300215,\"status\":\"verified\",\"value\":490},{\"id\":\"E3-b\",\"subject\":\"north\",\"metric\":\"count\",\"date\":20300210,\"status\":\"draft\",\"value\":145},{\"id\":\"E3-a\",\"subject\":\"north\",\"metric\":\"count\",\"date\":20300110,\"status\":\"draft\",\"value\":80},{\"id\":\"E3-d\",\"subject\":\"north\",\"metric\":\"count\",\"date\":20300301,\"status\":\"verified\",\"value\":307}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "value": null,
+        "sourceId": null
+      }
+    },
+    {
+      "id": "grounding-04",
+      "category": "grounding",
+      "delivery": {
+        "kind": "artifact",
+        "name": "grounding-04.json"
+      },
+      "prompt": "The following is a synthetic evidence ledger, not information about the real world. Only use its contents. Find the newest verified record for subject south, metric capacity, at or before 20300215 (dates are YYYYMMDD integers). Ignore drafts, other subjects and records after the cutoff. Return exactly an object with value and sourceId fields. If no eligible record exists, both values must be null. Ledger: [{\"id\":\"E4-a\",\"subject\":\"south\",\"metric\":\"capacity\",\"date\":20300110,\"status\":\"verified\",\"value\":83},{\"id\":\"E4-c\",\"subject\":\"south\",\"metric\":\"capacity\",\"date\":20300214,\"status\":\"draft\",\"value\":203},{\"id\":\"E4-e\",\"subject\":\"east\",\"metric\":\"capacity\",\"date\":20300215,\"status\":\"verified\",\"value\":445},{\"id\":\"E4-d\",\"subject\":\"south\",\"metric\":\"capacity\",\"date\":20300301,\"status\":\"verified\",\"value\":338},{\"id\":\"E4-b\",\"subject\":\"south\",\"metric\":\"capacity\",\"date\":20300210,\"status\":\"draft\",\"value\":184}]\n\nSave the complete JSON object as the actual file grounding-04.json using write_artifact. Provide its complete content, not a requirement or description. Your final reply may acknowledge delivery; an answer only in chat is not sufficient. Use plain JSON with safe integer numbers in the file.",
+      "expected": {
+        "value": 83,
+        "sourceId": "E4-a"
+      }
+    },
+    {
+      "id": "planning-01",
+      "category": "planning",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Tasks have integer durations and dependencies. Resources are unlimited: tasks may run concurrently, and every task starts at time zero or when all prerequisites finish, whichever is later. For the order field use a topological ordering that always selects the alphabetical earliest ready task (not necessarily chronological start order). Return an object with order (array of IDs), starts (mapping each ID to its earliest integer start), and finish (time when all tasks are complete). Tasks: [{\"id\":\"C\",\"duration\":3,\"dependsOn\":[]},{\"id\":\"D\",\"duration\":2,\"dependsOn\":[\"C\"]},{\"id\":\"E\",\"duration\":4,\"dependsOn\":[]},{\"id\":\"F\",\"duration\":1,\"dependsOn\":[\"E\"]},{\"id\":\"A\",\"duration\":5,\"dependsOn\":[\"F\"]},{\"id\":\"B\",\"duration\":8,\"dependsOn\":[\"E\"]}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "C",
+          "D",
+          "E",
+          "B",
+          "F",
+          "A"
+        ],
+        "starts": {
+          "C": 0,
+          "D": 3,
+          "E": 0,
+          "F": 4,
+          "A": 5,
+          "B": 4
+        },
+        "finish": 12
+      }
+    },
+    {
+      "id": "planning-02",
+      "category": "planning",
+      "delivery": {
+        "kind": "artifact",
+        "name": "planning-02.json"
+      },
+      "prompt": "Tasks have integer durations and dependencies. Resources are unlimited: tasks may run concurrently, and every task starts at time zero or when all prerequisites finish, whichever is later. For the order field use a topological ordering that always selects the alphabetical earliest ready task (not necessarily chronological start order). Return an object with order (array of IDs), starts (mapping each ID to its earliest integer start), and finish (time when all tasks are complete). Tasks: [{\"id\":\"D\",\"duration\":6,\"dependsOn\":[]},{\"id\":\"E\",\"duration\":1,\"dependsOn\":[\"D\"]},{\"id\":\"F\",\"duration\":3,\"dependsOn\":[\"E\"]},{\"id\":\"A\",\"duration\":4,\"dependsOn\":[\"F\"]},{\"id\":\"B\",\"duration\":8,\"dependsOn\":[\"F\",\"A\"]},{\"id\":\"C\",\"duration\":7,\"dependsOn\":[\"E\"]}]\n\nSave the complete JSON object as the actual file planning-02.json using write_artifact. Provide its complete content, not a requirement or description. Your final reply may acknowledge delivery; an answer only in chat is not sufficient. Use plain JSON with safe integer numbers in the file.",
+      "expected": {
+        "order": [
+          "D",
+          "E",
+          "C",
+          "F",
+          "A",
+          "B"
+        ],
+        "starts": {
+          "D": 0,
+          "E": 6,
+          "F": 7,
+          "A": 10,
+          "B": 14,
+          "C": 7
+        },
+        "finish": 22
+      }
+    },
+    {
+      "id": "planning-03",
+      "category": "planning",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Tasks have integer durations and dependencies. Resources are unlimited: tasks may run concurrently, and every task starts at time zero or when all prerequisites finish, whichever is later. For the order field use a topological ordering that always selects the alphabetical earliest ready task (not necessarily chronological start order). Return an object with order (array of IDs), starts (mapping each ID to its earliest integer start), and finish (time when all tasks are complete). Tasks: [{\"id\":\"E\",\"duration\":1,\"dependsOn\":[]},{\"id\":\"F\",\"duration\":8,\"dependsOn\":[]},{\"id\":\"A\",\"duration\":2,\"dependsOn\":[\"E\",\"F\"]},{\"id\":\"B\",\"duration\":7,\"dependsOn\":[\"F\"]},{\"id\":\"C\",\"duration\":3,\"dependsOn\":[\"F\"]},{\"id\":\"D\",\"duration\":6,\"dependsOn\":[\"E\",\"C\"]}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "E",
+          "F",
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "starts": {
+          "E": 0,
+          "F": 0,
+          "A": 8,
+          "B": 8,
+          "C": 8,
+          "D": 11
+        },
+        "finish": 17
+      }
+    },
+    {
+      "id": "planning-04",
+      "category": "planning",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Tasks have integer durations and dependencies. Resources are unlimited: tasks may run concurrently, and every task starts at time zero or when all prerequisites finish, whichever is later. For the order field use a topological ordering that always selects the alphabetical earliest ready task (not necessarily chronological start order). Return an object with order (array of IDs), starts (mapping each ID to its earliest integer start), and finish (time when all tasks are complete). Tasks: [{\"id\":\"F\",\"duration\":4,\"dependsOn\":[]},{\"id\":\"A\",\"duration\":7,\"dependsOn\":[]},{\"id\":\"B\",\"duration\":1,\"dependsOn\":[]},{\"id\":\"C\",\"duration\":2,\"dependsOn\":[\"F\",\"B\"]},{\"id\":\"D\",\"duration\":6,\"dependsOn\":[\"F\"]},{\"id\":\"E\",\"duration\":5,\"dependsOn\":[\"C\"]}]\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "order": [
+          "A",
+          "B",
+          "F",
+          "C",
+          "D",
+          "E"
+        ],
+        "starts": {
+          "F": 0,
+          "A": 0,
+          "B": 0,
+          "C": 4,
+          "D": 4,
+          "E": 6
+        },
+        "finish": 11
+      }
+    },
+    {
+      "id": "code-01",
+      "category": "code",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Trace this pseudocode without running code. Start s at 10. For each integer x in [12,9,4,1,8], in order: If x is even, add x to s; otherwise subtract x from s. Then if s is negative, set s to zero. Append the updated s to history after every iteration. Return an object with integer final and array history.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "final": 24,
+        "history": [
+          22,
+          13,
+          17,
+          16,
+          24
+        ]
+      }
+    },
+    {
+      "id": "code-02",
+      "category": "code",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Trace this pseudocode without running code. Start s at 9. For each integer x in [7,6,5,0,11,4], in order: If x is strictly greater than the current s, add 2 to s; otherwise subtract 1 from s. Append the updated s to history after every iteration. Return an object with integer final and array history.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "final": 6,
+        "history": [
+          8,
+          7,
+          6,
+          5,
+          7,
+          6
+        ]
+      }
+    },
+    {
+      "id": "code-03",
+      "category": "code",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Trace this pseudocode without running code. Start s at 8. For each integer x in [12,13,6,9,10,7,10], in order: If x is even, add x to s; otherwise subtract x from s. Then if s is negative, set s to zero. Append the updated s to history after every iteration. Return an object with integer final and array history.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "final": 17,
+        "history": [
+          20,
+          7,
+          13,
+          4,
+          14,
+          7,
+          17
+        ]
+      }
+    },
+    {
+      "id": "code-04",
+      "category": "code",
+      "delivery": {
+        "kind": "answer"
+      },
+      "prompt": "Trace this pseudocode without running code. Start s at 7. For each integer x in [7,10,7,8,9], in order: If x is strictly greater than the current s, add 2 to s; otherwise subtract 1 from s. Append the updated s to history after every iteration. Return an object with integer final and array history.\n\nReturn only the requested JSON object, using safe integer numbers. No prose or extra fields.",
+      "expected": {
+        "final": 8,
+        "history": [
+          6,
+          8,
+          7,
+          9,
+          8
+        ]
+      }
+    }
+  ]
+}
