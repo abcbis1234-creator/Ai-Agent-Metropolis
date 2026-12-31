@@ -290,12 +290,12 @@ async function loadQuota() {
       const barWrap = document.createElement('div'); barWrap.className = 'quota-bar-wrap';
       const bar = document.createElement('div'); bar.className = 'quota-bar'; bar.style.width = `${Math.min(100, p.percentUsed.tpd)}%`; bar.style.backgroundColor = quotaColor(p.percentUsed.tpd);
       const label = document.createElement('div'); label.className = 'quota-label';
-      const remaining = p.remaining.tokens === Infinity ? '∞' : p.remaining.tokens.toLocaleString();
-      label.textContent = `${p.percentUsed.tpd}% · ${remaining} tokens left · ${p.reason}`;
+      const remaining = Number.isFinite(p.remaining.tokens) ? p.remaining.tokens.toLocaleString() : null;
+      label.textContent = remaining === null ? p.reason : `${p.percentUsed.tpd ?? 0}% · ${remaining} estimated local tokens left · ${p.reason}`;
       barWrap.append(bar);
       row.append(name, barWrap, label);
       if (!p.canRequest) row.classList.add('quota-exhausted');
-      if (!p.healthy) row.classList.add('quota-unhealthy');
+      if (p.state === 'open') row.classList.add('quota-unhealthy');
       els.quotaDashboard.append(row);
     }
   } catch { /* quota panel is optional */ }

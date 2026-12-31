@@ -117,7 +117,7 @@ test('Gemini is not auto-routed even when configured (explicit primary still wor
   async () => {
     assert.equal(listProviders().gemini.configured, true, 'registry entry retained');
     assert.ok(!providerChain('groq').includes('gemini'), 'gemini excluded from llm fallback chains');
-    assert.equal(providerChain('gemini')[0], 'gemini', 'explicit primary preserved');
+    assert.equal(providerChain('gemini')[0], 'gemini', 'explicit primary preserved for policy rejection');
     assert.ok(!routerFallbackChain('groq').includes('gemini'), 'gemini excluded from router fallback chain');
     assert.notEqual(routeModel('write a python function').provider, 'gemini');
     assert.notEqual(routeModel('research budget laptops').provider, 'gemini');

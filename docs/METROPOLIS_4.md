@@ -42,6 +42,17 @@ The mission audit exercises the real orchestrator, real JSON store, strict disk 
 
 The first ground-truth laboratory slice is implemented in [GROUND_TRUTH_LAB.md](GROUND_TRUTH_LAB.md). It adds 48 versioned deterministic tasks across six categories, exact JSON and real file outcome grading, 472 grader controls, a real artifact positive/negative control, a no-credential mock harness, and answer-only external candidate scoring/comparison. The mock completed 48/48 tasks across two splits and solved 0/48; this is a truthful local baseline, not a live model result. Real-provider identity, private held-out tasks and repeatability remain necessary before routing or competence promotion.
 
+## Phase 3 implementation checkpoint
+
+[Adaptive Routing](ADAPTIVE_ROUTING.md) adds fail-closed hosted free-model admission
+at selection and request time, governed fallback, local quota reservations and
+cooldown, bounded per-model/category transport evidence, and actual selected
+endpoint/requested-model traces. Explicit mock is isolated; public benchmark
+submissions remain diagnostic, not model qualification. A real private held-out
+evaluation and verified provider identity are still needed before promoting
+models by task correctness. Legacy automatic Genesis evaluation is deferred to
+the manual review path because its direct provider adapter bypassed admission.
+
 ## Ordered next release slices
 
 | Slice | Main deliverable | Acceptance evidence |

@@ -26,11 +26,11 @@ This file guides AI systems (and humans) who want to contribute to Agent Village
 ## Reliability modules
 
 - `lib/json.mjs` — parser-driven JSON extraction/repair. Use `extractJson` for any LLM-authored JSON; never reintroduce a greedy `/\{[\s\S]*\}/` + `JSON.parse`.
-- `lib/llm.mjs` — per-provider `CircuitBreaker`, `chatStreamWithFallback`, and `providerHealth`. Long missions should use a provider chain, not a single provider.
+- `lib/llm.mjs` — per-provider `CircuitBreaker`, `chatStreamWithFallback`, and `providerHealth`. Long missions must use the governed provider chain; never import the raw transport or explicit-retry adapter into runtime code. Admission, quota reservation and visible-output checks belong to the shared managed path. A configured key is not cost authorization; public/self-reported evaluator results must not promote a model. See `docs/ADAPTIVE_ROUTING.md`.
 - `lib/security.mjs` — `checkContent`/`scanToolOutput` with context-scoped rules (`user_input`, `tool_result`, `document`, `memory_write`). Shell/SSRF patterns belong on a tool's `dangerousArgs`; prose fields get secret/path checks only.
 - `lib/archivist.mjs` — memory writes are guarded; corrections supersede via `correct()` instead of overwriting. Memory edits and deletes go through the same guard and retain provenance.
 - `lib/skills.mjs` — loads `skills/*/SKILL.md` metadata and ranks skills per request. Skills add prompt guidance only; they do not grant tool permissions.
-- `lib/llm.mjs` — provider adapters include OpenAI-compatible, Anthropic, Ollama, Gemini, and DeepSeek. Pass `reasoningEffort`, `jsonSchema`, or `jsonMode` only when the provider supports them.
+- `lib/llm.mjs` — explicit transport adapters include OpenAI-compatible, Anthropic, Ollama, Gemini, and DeepSeek; only operator-confirmed Groq and OpenRouter free variants enter managed hosted inference. Pass `reasoningEffort`, `jsonSchema`, or `jsonMode` only when the provider supports them.
 
 ## Testing
 

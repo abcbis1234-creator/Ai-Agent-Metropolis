@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mockOpenAI } from './helpers/mock-openai.mjs';
+import { mockManagedGroq } from './helpers/mock-managed-groq.mjs';
 import { runTool } from '../lib/tools.mjs';
 import { artifactStore } from '../lib/evaluation/artifact-store.mjs';
 import { SecurityReviewer } from '../lib/security.mjs';
@@ -50,12 +50,12 @@ test('write_artifact rejects traversal names and secret material', async () => {
 
 test('write_artifact generates content from a requirement via the model', async (t) => {
   const runId = tmpRun();
-  mockOpenAI(t, async () => sseResponse('def add(a, b):\n    return a + b\n'));
+  mockManagedGroq(t, async () => sseResponse('def add(a, b):\n    return a + b\n'));
   try {
     const out = await runTool(
       'write_artifact',
       { filename: 'gen.py', requirement: 'a function that adds two numbers', language: 'python' },
-      { runId, provider: 'openai' },
+      { runId, provider: 'groq' },
     );
     assert.match(out, /saved gen\.py/);
     assert.equal((await artifactStore.readArtifact(runId, 'gen.py')).trim(), 'def add(a, b):\n    return a + b');

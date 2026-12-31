@@ -12,7 +12,7 @@ test('seed registry mirrors providers with API-only policy flags', () => {
   assert.equal(byProvider.groq.modelId, 'openai/gpt-oss-120b');
   assert.equal(byProvider.groq.hosting, 'hosted-api');
   assert.equal(byProvider.groq.autoRoute, true);
-  assert.equal(byProvider.groq.pricing.freeTier, 'yes');
+  assert.equal(byProvider.groq.pricing.freeTier, 'unknown', 'key or tier is not billing authorization');
   assert.equal(byProvider.gemini.autoRoute, false, 'gemini retained but never auto-routed');
   assert.equal(byProvider.ollama.hosting, 'local');
   assert.equal(byProvider.ollama.autoRoute, false, 'local inference excluded under API-only policy');
@@ -23,7 +23,7 @@ test('seed registry mirrors providers with API-only policy flags', () => {
 test('eligibility requires hosted + autoRoute + pricing allowed + qualified', () => {
   const base = {
     id: 'x/model', provider: 'x', modelId: 'model', hosting: 'hosted-api',
-    modalities: ['text'], pricing: { freeTier: 'yes' }, autoRoute: true,
+    modalities: ['text'], pricing: { freeTier: 'yes' }, autoRoute: true, availability: 'configured',
     verification: { status: 'qualified' },
   };
   assert.equal(eligibleForRouting(base), true);
@@ -89,4 +89,10 @@ test('mergeRegistry lets seed entries win id conflicts', () => {
   const merged = mergeRegistry(seed, discovered);
   assert.equal(merged.length, 2);
   assert.equal(merged.find((e) => e.id.startsWith('groq/')).availability, 'configured');
+});
+
+test('missing/null catalog pricing never masquerades as zero-cost',()=>{
+  const models=normalizeOpenRouterModels({data:[{id:'x/a',pricing:{prompt:null,completion:''}},{id:'x/b',pricing:{prompt:'-1',completion:'0'}}]});
+  assert.equal(models.length,2);
+  for(const entry of models) assert.equal(entry.pricing.freeTier,'unknown');
 });

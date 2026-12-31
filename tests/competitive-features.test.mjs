@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { chatStream, resetBreakers } from '../lib/llm.mjs';
+import { chatStreamTransport as chatStream, resetBreakers } from '../lib/llm.mjs';
 import { loadSkills, selectSkills } from '../lib/skills.mjs';
 import { Archivist } from '../lib/archivist.mjs';
 import { Store } from '../lib/store.mjs';
