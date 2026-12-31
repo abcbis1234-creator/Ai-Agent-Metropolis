@@ -20,6 +20,7 @@
         "audit:routing": "node --test tests/model-router.test.mjs tests/routing.test.mjs tests/model-registry.test.mjs tests/provider-contract.test.mjs",
         "audit:mission": "node --test tests/mission-integrity.test.mjs tests/benchmark.test.mjs",
         "eval:ground-truth": "node scripts/ground-truth.mjs",
+        "eval:private-exam": "node scripts/private-exam.mjs",
         "audit:ground-truth": "node scripts/ground-truth-audit.mjs",
         "ideas:check": "node scripts/ideas.mjs",
         "eval": "node eval/run.mjs",
