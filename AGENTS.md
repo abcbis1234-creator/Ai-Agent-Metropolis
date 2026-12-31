@@ -65,3 +65,8 @@ Before requesting review, confirm:
 - [ ] No secrets or credentials introduced
 - [ ] No new provider keys exposed to browser
 - [ ] Path traversal and security headers intact (if `server.mjs` touched)
+
+## Academy practice
+- `lib/academy/` implements versioned, synthetic, exact-answer practice; tests must cover negative answers, replay, failure and owner isolation.
+- Practice scores never certify competence, alter model routing, grant capability permissions or get imported into trusted memory. Independent signed competence evidence is separate.
+- Keep provider-driven practice behind the reviewed managed routing path; do not make real inference calls in offline verification. See `docs/ACADEMY.md`.

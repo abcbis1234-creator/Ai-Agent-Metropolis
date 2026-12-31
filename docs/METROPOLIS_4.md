@@ -61,3 +61,7 @@ Work sequentially through dependencies, or split independent fixtures/docs into 
 - [OpenAI — A practical guide to building agents](https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf): layer guardrails and human oversight; permission boundaries remain independent of model output.
 
 The architecture choices above are adapted to this repository's actual code and offline constraints, not presented as external claims of performance.
+
+## Phase 4 — Academy practice foundation
+
+[Metropolis Academy](ACADEMY.md) provides a bounded, versioned, deterministic practice loop with persistent citizen progress, Socratic feedback and fresh transfer tasks. Its results are explicitly not signed competence evidence and do not authorize any additional tool or model access. The remaining durable-learning roadmap (lesson quarantine, provenance, freshness and cumulative budget reconciliation) remains open.

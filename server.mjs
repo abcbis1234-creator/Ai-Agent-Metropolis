@@ -26,6 +26,7 @@ import { Town } from './lib/town.mjs';
 import { loadSkills, publicSkill } from './lib/skills.mjs';
 import { CapabilityRegistry } from './lib/capabilities.mjs';
 import { CitizenRegistry } from './lib/citizens.mjs';
+import { Academy } from './lib/academy/index.mjs';
 import { verifySignedCapabilityEvidence } from './lib/evaluation/capability-evidence.mjs';
 import { redact, redactError } from './lib/redact.mjs';
 import { makeCrossSessionMemory } from './lib/cross-session-memory.mjs';
@@ -322,6 +323,7 @@ export async function createApp({ store, metrics } = {}) {
     },
   });
   const _citizens = new CitizenRegistry(_store, _capabilities);
+  const _academy = new Academy(_store);
   const _aborts = new Map();
   const _archivist = new Archivist(_store);
   const _security = new SecurityReviewer({ store: _store, provider: defaultProvider(), llm: { chatStream, chatStreamWithFallback, providerChain } });
@@ -330,6 +332,8 @@ export async function createApp({ store, metrics } = {}) {
   const _chronicle = new Chronicle(_store);
   const _town = new Town(_store);
   const ctx = { store: _store, metrics: _metrics, memory: _memory, capabilities: _capabilities, citizens: _citizens, aborts: _aborts, archivist: _archivist, security: _security, wants: _wants, god: _god, chronicle: _chronicle, town: _town, draining: false, writers: new Map(), sessions: new Map(), killSwitch: false };
+
+  ctx.academy = _academy;
 
   const _org = buildOrg({ departments: ORG_CONFIG });
   const _king = new King({ budgetMaxUsd: Number(process.env.VILLAGE_BUDGET_USD ?? 5) });
@@ -1047,6 +1051,28 @@ async function route(req, res, url, ctx) {
       sendError(res, status, error.message);
     }
     return true;
+  }
+
+  // Academy: public practice curriculum, owner-scoped durable progress.
+  // Never writes capability assignments, signed evidence, memory or model routing.
+  if (parts[1] === 'citizens' && parts[3] === 'academy') {
+    const citizenId = decodeURIComponent(parts[2]);
+    if (parts.length === 4 && method === 'GET') {
+      return sendJson(res, 200, await ctx.academy.overview(user, citizenId));
+    }
+    if (parts.length === 6 && method === 'POST' && ['start', 'submit'].includes(parts[5])) {
+      const body = await readJson(req, 8192);
+      const topicId = decodeURIComponent(parts[4]);
+      if (parts[5] === 'start') {
+        if (Object.keys(body).length) return sendError(res, 422, 'Start accepts an empty JSON object');
+        return sendJson(res, 200, await ctx.academy.start(user, citizenId, topicId));
+      }
+      if (Object.keys(body).length !== 2 || !Object.hasOwn(body, 'questionId') || !Object.hasOwn(body, 'answer')) {
+        return sendError(res, 422, 'Submit accepts only questionId and answer');
+      }
+      return sendJson(res, 200, await ctx.academy.submit(user, citizenId, topicId, body.questionId, body.answer));
+    }
+    return sendError(res, 404, 'Unknown Academy endpoint');
   }
 
   if (parts.length === 2 && parts[1] === 'knowledge') {

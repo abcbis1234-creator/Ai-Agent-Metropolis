@@ -1,0 +1,99 @@
+// Same-origin session authentication; no API credentials are stored or requested here.
+const $ = id => document.getElementById(id);
+const ui = Object.fromEntries(['citizen', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
+let overview = null, selected = null, busy = false;
+const phaseNames = { diagnostic: 'Diagnostic', practice: 'Guided practice', transfer: 'Fresh transfer', practice_complete: 'Practice complete', attempt_limit: 'Attempt limit reached' };
+const active = () => overview?.topics.find(topic => topic.id === selected);
+const base = () => '/api/citizens/' + encodeURIComponent(ui.citizen.value) + '/academy';
+const endpoint = action => base() + '/' + encodeURIComponent(selected) + '/' + action;
+
+async function api(url, body) {
+  const response = await fetch(url, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(response.status === 401 ? 'Log in on the Metropolis home page, then refresh Academy.' : result.detail ?? result.error ?? 'Request failed');
+  return result;
+}
+
+function render() {
+  const topic = active();
+  ui.topics.replaceChildren();
+  for (const t of overview?.topics ?? []) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'topic'; button.disabled = busy;
+    button.setAttribute('aria-pressed', String(t.id === selected));
+    const label = document.createElement('strong'); label.textContent = t.title;
+    const caption = document.createElement('small'); caption.textContent = 'Practice level ' + t.practiceLevel + '/5 · ' + (phaseNames[t.phase] ?? t.phase);
+    const meter = document.createElement('progress'); meter.max = 5; meter.value = t.practiceLevel; meter.setAttribute('aria-label', t.title + ' practice level');
+    button.append(label, caption, meter);
+    button.addEventListener('click', () => { selected = t.id; ui.answer.value = ''; ui.feedback.textContent = ''; render(); });
+    ui.topics.append(button);
+  }
+  ui['topic-title'].textContent = topic?.title ?? 'Select a topic';
+  ui.phase.textContent = topic ? phaseNames[topic.phase] ?? topic.phase : '';
+  ui.goal.textContent = topic?.goal ?? 'Choose or create a citizen to begin.';
+  ui.start.hidden = !topic || !!topic.question || ['practice_complete', 'attempt_limit'].includes(topic.phase);
+  ui['answer-form'].hidden = !topic?.question;
+  ui.prompt.textContent = topic?.question?.prompt ?? '';
+  ui['history-title'].hidden = !topic?.history.length;
+  ui.history.replaceChildren();
+  for (const entry of (topic?.history ?? []).slice().reverse()) {
+    const li = document.createElement('li');
+    li.textContent = (entry.pass ? 'Passed' : 'Not passed') + ' · ' + (phaseNames[entry.phase] ?? entry.phase) + ' · Level ' + entry.levelAfter;
+    ui.history.append(li);
+  }
+  for (const control of [ui.citizen, ui.refresh, ui.name, ui.start, ui.answer, ...ui['create-citizen'].querySelectorAll('button'), ...ui['answer-form'].querySelectorAll('button')]) control.disabled = busy;
+}
+
+async function action(fn) {
+  if (busy) return;
+  busy = true; ui.status.textContent = ''; render();
+  try { await fn(); }
+  catch (error) { ui.status.textContent = error.message; }
+  finally { busy = false; render(); }
+}
+
+async function loadOverview() {
+  overview = null;
+  if (!ui.citizen.value) { selected = null; return; }
+  overview = await api(base());
+  if (!overview.topics.some(t => t.id === selected)) selected = overview.topics[0]?.id ?? null;
+}
+
+async function loadCitizens(preferred = ui.citizen.value) {
+  const { citizens } = await api('/api/citizens');
+  ui.citizen.replaceChildren();
+  if (!citizens.length) {
+    const option = new Option('No citizens yet', ''); ui.citizen.add(option);
+  } else for (const c of citizens) ui.citizen.add(new Option(c.name, c.id));
+  if (citizens.some(c => c.id === preferred)) ui.citizen.value = preferred;
+  await loadOverview();
+}
+
+function replaceTopic(progress) {
+  overview.topics = overview.topics.map(t => t.id === progress.topicId ? { ...t, ...progress } : t);
+}
+
+ui.refresh.addEventListener('click', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadCitizens(); }));
+ui.citizen.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
+ui['create-citizen'].addEventListener('submit', event => {
+  event.preventDefault();
+  action(async () => {
+    const citizen = await api('/api/citizens', { name: ui.name.value.trim(), role: 'builder' });
+    ui.name.value = ''; ui.answer.value = ''; ui.feedback.textContent = '';
+    await loadCitizens(citizen.id);
+  });
+});
+ui.start.addEventListener('click', () => action(async () => {
+  replaceTopic(await api(endpoint('start'), {}));
+  ui.answer.value = ''; ui.feedback.textContent = '';
+}));
+ui['answer-form'].addEventListener('submit', event => {
+  event.preventDefault();
+  action(async () => {
+    const { result, progress } = await api(endpoint('submit'), { questionId: active().question.id, answer: ui.answer.value });
+    replaceTopic(progress); ui.feedback.textContent = result.feedback; ui.answer.value = '';
+  });
+});
+action(loadCitizens);

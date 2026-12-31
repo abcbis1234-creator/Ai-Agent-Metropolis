@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Metropolis Academy</title>
+  <link rel="stylesheet" href="/academy.css">
+  <script src="/academy.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar"><a href="/">← Metropolis</a><span>Academy</span></header>
+  <main>
+    <header class="intro">
+      <h1>Citizen learning</h1>
+      <p>Practice binary search through diagnostics, guided questions and fresh transfer exercises. Practice scores do not certify competence.</p>
+    </header>
+    <section class="citizen-panel" aria-label="Select citizen">
+      <div>
+        <label for="citizen">Citizen</label>
+        <select id="citizen"><option value="">Loading…</option></select>
+      </div>
+      <button id="refresh" type="button" class="secondary">Refresh</button>
+      <form id="create-citizen">
+        <label for="name">New citizen</label>
+        <div class="inline">
+          <input id="name" maxlength="80" placeholder="Name" required>
+          <button type="submit" class="secondary">Create</button>
+        </div>
+      </form>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="workspace">
+      <section class="topics" aria-label="Curriculum">
+        <h2>Binary search</h2>
+        <div id="topics"></div>
+      </section>
+      <section class="exercise" aria-label="Exercise">
+        <div class="exercise-heading"><h2 id="topic-title">Select a topic</h2><span id="phase"></span></div>
+        <p id="goal"></p>
+        <button id="start" type="button" hidden>Start or resume exercise</button>
+        <form id="answer-form" hidden>
+          <pre id="prompt"></pre>
+          <label for="answer">JSON answer</label>
+          <textarea id="answer" rows="5" maxlength="4096" required spellcheck="false" placeholder="Enter the requested JSON object"></textarea>
+          <button type="submit">Check answer</button>
+        </form>
+        <p id="feedback" aria-live="polite"></p>
+        <h3 id="history-title" hidden>Recent attempts</h3>
+        <ul id="history"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
