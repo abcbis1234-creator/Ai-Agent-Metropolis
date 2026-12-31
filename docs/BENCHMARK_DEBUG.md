@@ -1,6 +1,6 @@
 # Benchmark Debugging — Phase 0 Artifact Tasks
 
-> **Note:** This is a historical debug log. Current status and the active fixes
+> **Note:** This is a historical debug log. Mission Integrity changes the suite to version 2.0.0; older heuristic results are not comparable with the new suite. See [Metropolis 4.0](METROPOLIS_4.md). Current status and the active fixes
 > (artifact authoring, transient-error retries, pass@3 gating) live in
 > `docs/SESSION_STATUS.md`. `fallbackChain` still defaults `includeMock: true`,
 > but the mock no longer fakes passes: `chatStreamWithFallback` retries empty,

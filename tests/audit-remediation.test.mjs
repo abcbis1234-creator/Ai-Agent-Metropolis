@@ -129,8 +129,8 @@ test('fixture split separates dev and holdout directories', async () => {
 
 test('benchmark report includes passAll and Wilson CI (mock, 2 attempts)', async () => {
   const report = await runBenchmarkSuite({ provider: 'mock', attempts: 2 });
-  assert.strictEqual(report.passAll, 0.25);
-  assert.ok(report.passAt1CI && report.passAt1CI.low < report.passAt1 && report.passAt1CI.high > report.passAt1);
+  assert.strictEqual(report.passAll, 0);
+  assert.ok(report.passAt1CI && report.passAt1CI.low <= report.passAt1 && report.passAt1CI.high > report.passAt1);
 });
 
 test('passport revocation fails verification explicitly', () => {

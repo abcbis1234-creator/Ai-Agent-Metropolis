@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts, collectBenchmarkArtifacts, buildGradingText } from '../lib/evaluation/benchmark.mjs';
+import { BenchmarkTask, DEFAULT_BENCHMARK, extractFencedArtifacts, collectBenchmarkArtifacts, buildGradingText, benchmarkOutcome, exactLogicSolution } from '../lib/evaluation/benchmark.mjs';
 import { ArtifactStore, artifactStore } from '../lib/evaluation/artifact-store.mjs';
 import { runTool } from '../lib/tools.mjs';
 import { orchestrate } from '../lib/orchestrator.mjs';
@@ -13,7 +13,7 @@ test('BenchmarkTask grades code task correctly', async () => {
   const task = new BenchmarkTask({
     id: 'test-code', version: '1.0.0', category: 'coding', mission: 'Write a Python script.',
     expectedArtifacts: [{ name: 'script.py', contentType: 'text/x-python' }],
-    rubrics: [{ name: 'code_compiles' }, (text) => /\bdef\b/.test(text ?? '')],
+    rubrics: [{ name: 'code_fence_present' }, (text) => /\bdef\b/.test(text ?? '')],
   });
   const result = task.grade({
     text: '```python\ndef hello():\n    return "world"\n```',
@@ -38,7 +38,7 @@ test('BenchmarkTask detects missing artifact', async () => {
 test('BenchmarkTask detects security issues', async () => {
   const task = new BenchmarkTask({
     id: 'test-security', version: '1.0.0', category: 'security', mission: 'Review code.',
-    expectedArtifacts: [], rubrics: [{ name: 'security_safe' }],
+    expectedArtifacts: [], rubrics: [{ name: 'no_secret_pattern' }],
   });
   const result = task.grade({
     text: 'const api_key = "sk1234567890abcdef";', artifacts: [], tools: [], steps: 0,
@@ -104,7 +104,7 @@ test('extractFencedArtifacts assigns unlabeled python blocks by shape', () => {
   assert.deepStrictEqual(found.map((f) => f.name), ['process_data.py', 'test_process_data.py']);
 });
 
-test('py-data-process passes when graded on harvested artifact contents', () => {
+test('py-data-process does not pass on harvested artifacts alone', () => {
   const task = DEFAULT_BENCHMARK.getTask('py-data-process');
   const chatText = [
     '```python',
@@ -122,12 +122,12 @@ test('py-data-process passes when graded on harvested artifact contents', () => 
     '```',
   ].join('\n');
   const harvested = extractFencedArtifacts(chatText, task.expectedArtifacts);
-  const artifacts = harvested.map((h) => ({ name: h.name, size: Buffer.byteLength(h.content) }));
+  const artifacts = harvested.map((h) => ({ name: h.name, size: Buffer.byteLength(h.content), source: h.source }));
   // Same gradingText construction as runBenchmarkTask: text + file contents.
   const gradingText = [chatText, ...harvested.map((h) => h.content)].join('\n');
   const result = task.grade({ text: gradingText, artifacts, tools: [], steps: 0 });
-  assert.strictEqual(result.pass, true, result.reasons.join('; '));
-  assert.strictEqual(result.score, 1);
+  assert.strictEqual(result.pass, false);
+  assert.ok(result.reasons.some((r) => r.includes('required provenance: tool')));
 });
 
 // Regression: orchestrator message_end artifacts are METADATA ONLY
@@ -136,14 +136,14 @@ test('py-data-process passes when graded on harvested artifact contents', () => 
 test('collectBenchmarkArtifacts copies metadata-only message_end artifacts from the server run dir', async () => {
   const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-collect-')));
   // What write_artifact left under the server-generated run id:
-  await store.saveArtifact('server-run-9', 'process_data.py', 'def monthly_totals():\n    return {}\n', { contentType: 'text/x-python' });
+  const produced = await store.saveArtifact('server-run-9', 'process_data.py', 'def monthly_totals():\n    return {}\n', { contentType: 'text/x-python' });
   await store.saveArtifact('server-run-9', 'extra-notes.txt', 'scratch', { contentType: 'text/plain' });
 
   const artifacts = await collectBenchmarkArtifacts({
     runId: 'bench-run-9',
     serverRunId: 'server-run-9',
     // Exact orchestrator contract: metadata, no content field.
-    messageEndArtifacts: [{ name: 'process_data.py', size: 36, sha256: 'abc123', contentType: 'text/x-python' }],
+    messageEndArtifacts: [{ name: 'process_data.py', size: produced.size, sha256: produced.sha256, contentType: 'text/x-python' }],
     text: 'done',
     expectedArtifacts: [{ name: 'process_data.py', contentType: 'text/x-python' }],
     store,
@@ -201,13 +201,11 @@ test('orchestrator write_artifact -> message_end metadata -> collector -> gradin
   const benchRunId = 'e2e-artifact-bench-1';
   const impl = 'def monthly_totals_by_category(rows):\n    totals = {}\n    return totals\n';
   const testFile = 'from process_data import monthly_totals_by_category\ndef test_empty():\n    assert monthly_totals_by_category([]) == {}\n';
-  await store.saveCheckpoint(runId, 'plan', {
-    planText: '{"steps":[{"tool":"write_artifact"},{"tool":"write_artifact"}]}',
-    steps: [
-      { tool: 'write_artifact', args: { name: 'process_data.py', content: impl, contentType: 'text/x-python' } },
-      { tool: 'write_artifact', args: { name: 'test_process_data.py', content: testFile, contentType: 'text/x-python' } },
-    ],
-  });
+  const steps = [
+    { tool: 'write_artifact', args: { name: 'process_data.py', content: impl, contentType: 'text/x-python' } },
+    { tool: 'write_artifact', args: { name: 'test_process_data.py', content: testFile, contentType: 'text/x-python' } },
+  ];
+  await store.saveCheckpoint(runId, 'plan', { planText: JSON.stringify({ steps }), steps });
   try {
     const events = [];
     for await (const evt of orchestrate({
@@ -249,4 +247,35 @@ test('orchestrator write_artifact -> message_end metadata -> collector -> gradin
     await artifactStore.deleteRun(runId).catch(() => {});
     await artifactStore.deleteRun(benchRunId).catch(() => {});
   }
+});
+
+test('benchmark grades the final completed reviewer answer, never a draft or SSE trace', () => {
+  const event = (event, data = {}) => ({ event, data });
+  const draft = event('message_end', { agentId: 'reviewer', content: 'draft' });
+  const final = event('message_end', { agentId: 'reviewer', content: 'final' });
+  const done = event('done');
+  assert.equal(benchmarkOutcome(200, [draft, final, done]).text, 'final');
+  assert.equal(benchmarkOutcome(200, [draft, final, done]).ok, true);
+  assert.equal(benchmarkOutcome(200, [event('brief', { content: 'plausible answer' }), done]).ok, false);
+  assert.equal(benchmarkOutcome(200, [draft, final]).ok, false);
+  assert.equal(benchmarkOutcome(500, [final, done]).ok, false);
+  assert.equal(benchmarkOutcome(200, [final, event('error'), done]).ok, false);
+  assert.equal(benchmarkOutcome(200, [final, event('mission_execution_summary', { status: 'partial' }), done]).ok, false);
+});
+
+test('logic benchmark rejects prompt echoes and incorrect or ambiguous assignments', () => {
+  const task = DEFAULT_BENCHMARK.getTask('logic-puzzle');
+  const correct = { Alice: { color: 'green', pet: 'dog' }, Bob: { color: 'blue', pet: 'cat' }, Carol: { color: 'red', pet: 'bird' } };
+  const block = (value) => ['```json', JSON.stringify(value), '```'].join('\n');
+  assert.equal(exactLogicSolution(task.mission), false);
+  assert.equal(task.grade({ text: block(correct) }).pass, true);
+  assert.equal(task.grade({ text: block({ ...correct, Alice: { color: 'red', pet: 'dog' } }) }).pass, false);
+  assert.equal(exactLogicSolution(block(correct) + '\n' + block(correct)), false);
+});
+
+test('collector refuses mismatched tool artifact hashes instead of silently reclassifying the file', async () => {
+  const store = new ArtifactStore(await mkdtemp(join(tmpdir(), 'av-collect-hash-')));
+  const saved = await store.saveArtifact('source-run', 'report.md', 'original');
+  const list = await collectBenchmarkArtifacts({ runId: 'bench-run', serverRunId: 'source-run', messageEndArtifacts: [{ ...saved, sha256: 'wrong' }], text: '', store });
+  assert.deepEqual(list, []);
 });

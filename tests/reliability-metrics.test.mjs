@@ -88,10 +88,10 @@ test('failure corpus classifies and summarizes rejections', async () => {
 
 test('benchmark report carries passAll, Wilson CI, and reliability metrics (mock)', async () => {
   const report = await runBenchmarkSuite({ provider: 'mock', attempts: 2 });
-  assert.strictEqual(report.passAll, 0.25);
-  assert.ok(report.passAt1CI.low < report.passAt1 && report.passAt1CI.high > report.passAt1);
-  assert.ok(report.reliability.icc > 0.9);
+  assert.strictEqual(report.passAll, 0);
+  assert.ok(report.passAt1CI.low <= report.passAt1 && report.passAt1CI.high > report.passAt1);
+  assert.strictEqual(report.reliability.icc, null); // constant failures contain no variance
   // At n=2 attempts every Wilson CI is wider than 0.4 — all tasks are flaky by the width rule.
   assert.strictEqual(report.reliability.flakinessRate, 1);
-  assert.ok(report.reliability.variance.between > report.reliability.variance.within);
+  assert.deepEqual(report.reliability.variance, { between: 0, within: 0 });
 });
