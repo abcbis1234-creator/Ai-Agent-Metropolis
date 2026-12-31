@@ -12,7 +12,7 @@
   <main>
     <header class="intro">
       <h1>Citizen learning</h1>
-      <p>Practice binary search through diagnostics, guided questions and fresh transfer exercises. Practice scores do not certify competence.</p>
+      <p>Practice Python fundamentals or binary search through diagnostics, guided questions and fresh transfer exercises. Practice scores do not certify competence.</p>
     </header>
     <section class="citizen-panel" aria-label="Select citizen">
       <div>
@@ -35,12 +35,14 @@
     <p id="status" role="status" aria-live="polite"></p>
     <div class="workspace">
       <section class="topics" aria-label="Curriculum">
-        <h2>Binary search</h2>
+        <label for="curriculum">Curriculum</label>
+        <select id="curriculum"><option value="python-fundamentals">Python fundamentals</option><option value="binary-search">Binary search</option></select>
         <div id="topics"></div>
       </section>
       <section class="exercise" aria-label="Exercise">
         <div class="exercise-heading"><h2 id="topic-title">Select a topic</h2><span id="phase"></span></div>
         <p id="goal"></p>
+        <p id="lesson" hidden></p>
         <button id="start" type="button" hidden>Start or resume exercise</button>
         <pre id="prompt" hidden></pre>
         <div id="model-controls" hidden>

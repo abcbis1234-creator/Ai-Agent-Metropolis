@@ -1,6 +1,6 @@
 // Same-origin session authentication; no API credentials are stored or requested here.
 const $ = id => document.getElementById(id);
-const ui = Object.fromEntries(['citizen', 'track', 'model-controls', 'model-status', 'model-attempt', 'model-discard', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
+const ui = Object.fromEntries(['citizen', 'track', 'curriculum', 'lesson', 'model-controls', 'model-status', 'model-attempt', 'model-discard', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
 let overview = null, selected = null, busy = false;
 const phaseNames = { diagnostic: 'Diagnostic', practice: 'Guided practice', transfer: 'Fresh transfer', practice_complete: 'Practice complete', attempt_limit: 'Attempt limit reached' };
 const active = () => overview?.topics.find(topic => topic.id === selected);
@@ -34,6 +34,9 @@ function render() {
   ui['topic-title'].textContent = topic?.title ?? 'Select a topic';
   ui.phase.textContent = topic ? phaseNames[topic.phase] ?? topic.phase : '';
   ui.goal.textContent = topic?.goal ?? 'Choose or create a citizen to begin.';
+  ui.lesson.textContent = topic?.lesson ?? '';
+  // Show concept notes only during guided practice, never during diagnostics or transfer.
+  ui.lesson.hidden = !topic?.lesson || topic.phase !== 'practice';
   ui.start.hidden = !topic || !!topic.question || ['practice_complete', 'attempt_limit'].includes(topic.phase);
   ui['answer-form'].hidden = !topic?.question || modelTrack();
   ui.prompt.hidden = !topic?.question;
@@ -55,7 +58,7 @@ function render() {
       + (entry.provenance ? ' · Requested ' + entry.provenance.provider + '/' + entry.provenance.model : '');
     ui.history.append(li);
   }
-  for (const control of [ui.citizen, ui.track, ui['model-attempt'], ui['model-discard'], ui.refresh, ui.name, ui.start, ui.answer, ...ui['create-citizen'].querySelectorAll('button'), ...ui['answer-form'].querySelectorAll('button')]) control.disabled = busy;
+  for (const control of [ui.citizen, ui.track, ui.curriculum, ui['model-attempt'], ui['model-discard'], ui.refresh, ui.name, ui.start, ui.answer, ...ui['create-citizen'].querySelectorAll('button'), ...ui['answer-form'].querySelectorAll('button')]) control.disabled = busy;
 }
 
 async function action(fn) {
@@ -69,7 +72,11 @@ async function action(fn) {
 async function loadOverview() {
   overview = null;
   if (!ui.citizen.value) { selected = null; return; }
-  overview = await api(base());
+  overview = await api(base() + '?curriculum=' + encodeURIComponent(ui.curriculum.value));
+  // Registry is server-owned; new curricula become selectable without JS edits.
+  const chosen = overview.curriculumId;
+  ui.curriculum.replaceChildren(...overview.curricula.map(c => new Option(c.title, c.id)));
+  ui.curriculum.value = chosen;
   if (!overview.topics.some(t => t.id === selected)) selected = overview.topics[0]?.id ?? null;
 }
 
@@ -88,6 +95,7 @@ function replaceTopic(progress) {
 }
 
 ui.refresh.addEventListener('click', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadCitizens(); }));
+ui.curriculum.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
 ui.track.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
 ui.citizen.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
 ui['create-citizen'].addEventListener('submit', event => {

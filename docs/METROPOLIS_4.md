@@ -80,3 +80,7 @@ The architecture choices above are adapted to this repository's actual code and 
 ## Phase 4 — independent examination
 
 [Private examiner](PRIVATE_EXAM.md) adds an offline, one-attempt fresh binary-search transfer examination with a private examiner plan, answer-only question packet and exact independent scoring. It also hardens current signed-competence validity and storage acknowledgement. External submissions remain unattested and cannot certify a citizen or change the model router. A separately trusted examiner and observed real model identity are still required.
+
+## Phase 4 — programming Academy expansion
+
+Python fundamentals now joins binary search as a separate versioned curriculum in the Academy: six code-reading and constrained debugging topics with diagnostic, guided and fresh-transfer stages. Both manual and governed model tracks preserve separate progress by topic and curriculum. The independent Python examiner adds 24 fresh, balanced tasks with distinct templates and oracle, preserving the original private exam protocol. Neither practice nor an exam receipt proves general code-writing skill, identity, model training or signed competence. No provider, dependency, execution permission or automatic model call was added.

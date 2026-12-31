@@ -2,17 +2,28 @@
 
 The Academy adds a real, local, question-driven curriculum for persistent citizens. A deterministic examiner checks the exact answer independently of any model's prose. Manual practice requires no credential, provider, generated-code execution, new dependency or paid operation.
 
-Open **Citizen Academy** from the home page (or `/academy.html`), choose or create a citizen, and work through four binary-search topics: sorted input, midpoint/bound updates, lower bound and duplicates, and complete search traces. The operator or an external agent can supply an answer; the Academy does not pretend that an LLM actually answered if it did not. No scripted model results are passed off as real inference.
+Open **Citizen Academy** from the home page (or `/academy.html`), choose or create a citizen, and select a curriculum. The interface defaults to **Python fundamentals**; existing API clients still default to **Binary search**. Progress does not reset when switching curricula or tracks.
+
+| Python topic | What the exercises test |
+| --- | --- |
+| Variables | Assignment, operator precedence, signed integer floor division and remainder |
+| Conditions | Branch selection, comparisons, Boolean combinations |
+| Loops | Exclusive endpoints, descending ranges, accumulators and continue |
+| Functions | Defaults, return values, nested calls |
+| Collections | List mutation, aliasing, independent slices |
+| Debugging | Single-argument off-by-one repairs, corrected totals |
+
+The earlier four binary-search topics remain available: sorted input, midpoint/bound updates, lower bound and duplicates, and complete search traces. Python prompts contain fixed, trusted code templates with fresh bounded integer inputs. The learner submits JSON values, not executable programs. Concept notes appear during guided practice; transfer questions introduce an additional concept or harder combination. The operator or an external agent can supply an answer; the Academy does not pretend that an LLM actually answered if it did not. No scripted model results are passed off as real inference.
 
 ## Protocol
 
 All Academy endpoints use the existing server authentication and citizen ownership contract. Without a configured API token/session, identity headers are development-only, not public multi-tenant authentication.
 
-- `GET /api/citizens/:citizenId/academy`: list all topics, current state, non-sensitive recent outcome records and pending public prompts.
+- `GET /api/citizens/:citizenId/academy`: list binary-search topics by default; add `?curriculum=python-fundamentals` for Python. Includes the selected version, available curricula, current state, non-sensitive recent outcome records and pending public prompts. Unknown curricula are rejected.
 - `POST /api/citizens/:citizenId/academy/:topicId/start`: body `{}`; returns a fresh question or the existing unfinished question. No repeated issuance per topic while an exercise is active.
 - `POST /api/citizens/:citizenId/academy/:topicId/submit`: body contains **only** `questionId` and `answer` (the exact JSON answer as a string, maximum 4096 bytes). The server compares against a computed target. The answer cannot supply a score, evidence or permission update.
 - A retry of the same recent question and exact answer is idempotent. Different or stale answers for an already answered question are rejected.
-- A failed exercise leads to a guiding question and fresh practice input. A passed practice or diagnostic advances to transfer, with longer lists and no guiding question in the new prompt. Any wrong transfer returns the topic to guided practice. Two consecutive correct transfer exercises finish this practice topic.
+- A failed exercise leads to a guiding question and fresh practice input. A passed practice or diagnostic advances to transfer, with harder inputs or code variants and no guiding question in the new prompt. Any wrong transfer returns the topic to guided practice. Two consecutive correct transfer exercises finish this practice topic.
 
 ## Practice levels (not competence ratings)
 
@@ -27,7 +38,7 @@ All Academy endpoints use the existing server authentication and citizen ownersh
 
 Levels can decrease after an incorrect answer. Level 5 means only **practice complete for this version**, never "agent mastered binary search" or "citizen is certified." Every response labels certification as `not_assessed`. The existing independent signed competence registry remains the sole certification mechanism; practice does not modify skills, capability status, memories or model routing.
 
-State schema 8 migrates existing stores, preserving citizens and signed assessments. The existing JSON/SQLite store persists separate bounded progress records per citizen/topic/track; recent history retains at most 24 outcomes with question/answer hashes (not raw submitted answers). A curriculum version change starts fresh practice. Each topic has a 10,000-attempt ceiling. Store writes are acknowledged strictly; on ambiguous persistence failure the Academy instance refuses further practice until state is reconciled. The current storage model assumes one writer process, not distributed transactions.
+State schema 8 migrates existing stores, preserving citizens and signed assessments. The existing JSON/SQLite store persists separate bounded progress records per citizen/topic/track; recent history retains at most 24 outcomes with question/answer hashes (not raw submitted answers). A curriculum version change starts fresh practice for the affected curriculum only. Topic IDs are globally unique; old binary-search IDs, version and persisted records remain unchanged. Each topic has a 10,000-attempt ceiling. Store writes are acknowledged strictly; on ambiguous persistence failure the Academy instance refuses further practice until state is reconciled. The current storage model assumes one writer process, not distributed transactions.
 
 ## Model practice — explicit, bounded and governed
 
@@ -35,7 +46,7 @@ Select **Model practice** in the Academy. Start an exercise, then select **Reque
 
 The model track has separate levels, questions and history from manual submissions. It does not represent a trained or fine-tuned citizen. Later questions adapt to the deterministic grade through the existing practice/transfer curriculum. Different admitted models can answer different exercises; recorded levels are for the citizen's practice session, not a model-specific benchmark.
 
-- `GET /api/citizens/:citizenId/academy/model`: separate progress.
+- `GET /api/citizens/:citizenId/academy/model`: separate progress; accepts the same optional curriculum query.
 - `POST /api/citizens/:citizenId/academy/model/:topicId/start`: empty object, issue or resume a question.
 - `POST /api/citizens/:citizenId/academy/model/:topicId/attempt`: only `questionId`, never caller-supplied answer, model ID, prompt, or score. Request selection, quota and pre-output fallback remain inside the shared route.
 - `POST /api/citizens/:citizenId/academy/model/:topicId/discard`: only `questionId`, discard an inactive or interrupted question without a grade. A new question uses a fresh sequence.
@@ -47,8 +58,8 @@ Only a complete nonempty hosted stream with a reported normal stop is graded. A 
 ## Verify
 
 ```sh
-VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 node --test tests/academy.test.mjs tests/academy-model.test.mjs
+VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 node --test tests/academy.test.mjs tests/academy-model.test.mjs tests/python-academy.test.mjs
 VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 npm run verify
 ```
 
-Controls cover known answers, wrong/malformed outputs, fresh inputs, negative transfer, replay, ownership, restart for JSON and SQLite, migration, persistence failure, and real HTTP requests. All tasks are public synthetic practice. A model with access to the code can inspect the evaluator; new numeric inputs do not constitute a confidential holdout. The fixed curriculum does not exercise general programming skill, weight updates, long-term retention, actual source research or independent provider competence. The model track uses synthetic transport fixtures in tests, not actual external inference. Additional curricula, private held-out examination and real-provider evaluation are subsequent reviewable slices, not claimed here.
+Controls cover known answers, wrong/malformed outputs, fresh inputs, negative transfer, replay, ownership, restart for JSON and SQLite, migration, persistence failure, and real HTTP requests. All tasks are public synthetic practice. A model with access to the code can inspect the evaluator; new numeric inputs do not constitute a confidential holdout. The Python exercises test code reading and tightly constrained repairs, not arbitrary program construction. The fixed curricula do not exercise general programming skill, weight updates, long-term retention, actual source research or independent provider competence. The model track uses synthetic transport fixtures in tests, not actual external inference. The separate [private examiner](PRIVATE_EXAM.md) issues independently graded transfer questions for both curricula. Live provider evaluation remains a subsequent reviewable slice, not claimed here. The optional CPython test cross-checks 672 repository-authored practice/exam templates without executing submitted answers; Python is not an application dependency.

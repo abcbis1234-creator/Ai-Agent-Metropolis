@@ -60,8 +60,8 @@ async function writeOnce(dir, name, data) {
   }
 }
 
-async function create(path, label) {
-  const plan = createExam(label);
+async function create(path, label, curriculum = 'binary-search') {
+  const plan = createExam(label, Date.now(), curriculum);
   const packet = examPacket(plan);
   const abs = resolve(path);
   const dir = join(await realpath(dirname(abs)), basename(abs));
@@ -95,10 +95,10 @@ async function score(path, submittedPath) {
 async function main() {
   const [mode, ...args] = process.argv.slice(2);
   if (mode === '--help' || mode === '-h') {
-    console.log('node scripts/private-exam.mjs create <new-private-directory-outside-repo> <candidate-label>\nnode scripts/private-exam.mjs score <private-directory> <submission.json>\nShare only questions.json. No provider calls, signing or certification.');
+    console.log('node scripts/private-exam.mjs create <new-private-directory-outside-repo> <candidate-label> [binary-search|python-fundamentals]\nnode scripts/private-exam.mjs score <private-directory> <submission.json>\nShare only questions.json. No provider calls, signing or certification.');
     return;
   }
-  if (mode === 'create' && args.length === 2) return create(...args);
+  if (mode === 'create' && [2, 3].includes(args.length)) return create(...args);
   if (mode === 'score' && args.length === 2) return score(...args);
   throw Error('Invalid arguments; use --help');
 }
