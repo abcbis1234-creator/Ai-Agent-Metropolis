@@ -9,7 +9,7 @@ import { runGoldenSuite, summarizeGolden, renderEvalCard } from '../lib/evaluati
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 async function main() {
-  const run = await runGoldenSuite({ provider: 'mock', root });
+  const run = await runGoldenSuite({ provider: 'mock', root, outcome: true });
   const card = summarizeGolden(run);
   const markdown = renderEvalCard(card);
   const dir = join(root, 'reports');
@@ -17,6 +17,7 @@ async function main() {
   await writeFile(join(dir, 'eval-card.json'), `${JSON.stringify(card, null, 2)}\n`);
   await writeFile(join(dir, 'eval-card.md'), markdown);
   console.log(markdown);
+  // The mock structural score is diagnostic, not a production quality gate.
   if (card.verdict === 'BROKEN') {
     console.error('Golden suite liveness failed.');
     process.exitCode = 1;

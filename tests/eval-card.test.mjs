@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSse, summarizeGolden } from '../lib/evaluation/golden-suite.mjs';
+import { parseSse, summarizeGolden, renderEvalCard } from '../lib/evaluation/golden-suite.mjs';
 
-function trace({ steps = 0, tools = 0, review = '[mock] reviewed: "x"', brief = 'Request: x\n\nTools run: none', verdict = 'accept', events = ['done', 'message_end', 'budget'] } = {}) {
+function trace({ steps = 0, tools = 0, review = '[mock] reviewed: "x"', brief = 'Request: x\n\nTools run: none', verdict = 'accept', status = 200, outcome, events = ['done', 'message_end', 'budget'] } = {}) {
   return {
-    mission: 'm', expect: 'e', status: 200, text: '', events: events.map((event) => ({ event, data: {} })),
+    mission: 'm', expect: 'writing', status, text: '',
+    events: events.map((event) => ({ event, data: event === 'message_end' ? { agentId: 'reviewer', content: review } : {} })),
+    ...(outcome ? { outcome } : {}),
     stats: { steps, toolCalls: tools, nodeStarts: 0, brief, review, critiqueVerdict: verdict },
   };
 }
@@ -22,6 +24,7 @@ test('eval card reports liveness separately from outcome', () => {
   assert.equal(card.verdict, 'LIVENESS_ONLY');
   assert.equal(card.assertions.liveness.passed, 2);
   assert.equal(card.assertions.outcome.checked, false);
+  assert.deepEqual(card.evidence, { mode: 'SIMULATED', outcomeMethod: 'NOT_RUN', competenceVerified: false });
   assert.equal(card.assertions.declaredExpectations.checked, 0);
   assert.equal(card.assertions.declaredExpectations.total, 2);
   assert.equal(card.behavior.zeroStepRate, 0.5);
@@ -36,21 +39,39 @@ test('eval card marks a broken SSE contract as broken', () => {
   assert.equal(card.assertions.liveness.passed, 1);
 });
 
-test('eval card flips to outcome-graded only when every expectation is checked', () => {
+test('eval card rejects an HTTP failure, error event, suspension, or empty suite', () => {
+  for (const bad of [
+    trace({ status: 500 }),
+    trace({ events: ['message_end', 'budget', 'error', 'done'] }),
+    trace({ events: ['message_end', 'budget', 'suspended', 'done'] }),
+  ]) {
+    assert.equal(summarizeGolden({ provider: 'mock', traces: [bad] }).verdict, 'BROKEN');
+  }
+  assert.equal(summarizeGolden({ provider: 'mock', traces: [] }).verdict, 'BROKEN');
+});
+
+test('eval card derives rubric coverage from individual grades, never claimed aggregate counts', () => {
+  const claimed = { checked: true, passed: 2, checkedExpectations: 2 };
   const partial = summarizeGolden({
     provider: 'mock',
-    traces: [trace(), trace()],
-    outcome: { checked: true, passed: 2, checkedExpectations: 1 },
+    traces: [trace({ outcome: { pass: true } }), trace({ outcome: { pass: null } })],
+    outcome: claimed,
   });
   assert.equal(partial.verdict, 'LIVENESS_ONLY');
-  assert.equal(partial.assertions.outcome.checked, true);
+  assert.deepEqual(partial.assertions.outcome, { checked: true, passed: 1, total: 1 });
   assert.equal(partial.assertions.declaredExpectations.checked, 1);
+  assert.equal(partial.outcome.byCategory.writing.checked, 1);
 
   const graded = summarizeGolden({
     provider: 'mock',
-    traces: [trace(), trace()],
-    outcome: { checked: true, passed: 2, checkedExpectations: 2 },
+    traces: [trace({ outcome: { pass: true } }), trace({ outcome: { pass: false } })],
+    outcome: claimed,
   });
   assert.equal(graded.verdict, 'OUTCOME_GRADED');
-  assert.equal(graded.assertions.outcome.passed, 2);
+  assert.deepEqual(graded.assertions.outcome, { checked: true, passed: 1, total: 2 });
+  assert.equal(graded.outcome.passAt1, 0.5);
+  assert.equal(graded.evidence.competenceVerified, false);
+  const markdown = renderEvalCard(graded);
+  assert.match(markdown, /Real AI competence verified: \*\*NO\*\*/);
+  assert.match(markdown, /structural rubric pass@1: 1\/2/);
 });

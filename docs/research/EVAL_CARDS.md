@@ -74,50 +74,34 @@ the eval runs. It separates what was asserted from what the candidate did:
 }
 ```
 
-`npm run eval:card` writes `reports/eval-card.json` and `reports/eval-card.md`.
-The verdict is `LIVENESS_ONLY` until both conditions hold:
+### Mainline verification recovery (December 2026)
 
-- the suite applies an outcome rubric, and
-- every declared expectation is checked by that rubric.
+The JSON above is a historical liveness-only sample, not the current report.
+`npm run eval:card` now writes the offline structural diagnostic to
+`reports/eval-card.json` and `reports/eval-card.md`. The default `npm run eval`
+still checks liveness; `node eval/run.mjs --outcome` explicitly requests
+structural rubric grading.
 
-A caller that has such a rubric passes
-`outcome: { checked: true, passed, checkedExpectations }` to `summarizeGolden`;
-the verdict becomes `OUTCOME_GRADED` only when `checkedExpectations` equals the
-number of cases. The CLI does not yet supply a rubric, so today's card is
-honestly `LIVENESS_ONLY`. If the SSE contract breaks, the verdict is `BROKEN`.
-Because every field is derived from the same trace, the card cannot claim more
-than the run supports.
-
-## What changed
-
-- The golden runner now shares one trace parser with the card
-  (`lib/evaluation/golden-suite.mjs`), so the card and the suite cannot drift.
-- The final line no longer says "produced valid bounded results". It says
-  "completed the SSE contract (liveness only; outcome not graded)".
-- `npm run verify` includes `npm run eval:card`, so every build publishes the
-  disclosure. The build still passes: a liveness check is allowed to be a
-  liveness check. It is not allowed to pretend to be an outcome eval.
-- The card is a regression target. If someone adds outcome grading, the card
-  flips to `OUTCOME_GRADED`; if the mock is replaced by a real provider, the
-  zero-work rates move and the card shows it.
+- Only the final delivered reviewer message is graded, not the full SSE body,
+  original request, planner events, or superseded revision.
+- Generic mock echoes and empty answers fail the applied structural rubric.
+- Actual per-trace boolean grades determine graded counts. Unknown categories
+  remain ungraded; caller-supplied aggregate counts cannot inflate coverage.
+- HTTP errors, explicit SSE errors/interruption/suspension, missing completion
+  events, and empty suites produce `BROKEN`.
+- `OUTCOME_GRADED` means all declared expectations have grades, not that the
+  grades passed. Mock diagnostics are deliberately non-gating for the build.
+- The evidence fields distinguish simulated runs from requested-provider runs;
+  neither proves actual model execution or competence. These keyword/length
+  rubrics are not semantic, factual, or execution validators.
 
 ## What this does not prove
 
-The card does **not** say the system is bad. It says this suite does not measure
-whether the system is good. The mock provider is intentionally offline and
-generic; a real provider would produce different behavior, but the suite's
-assertions would still be envelope-only.
-
-The next step is a real outcome rubric per declared expectation, for example:
-
-- `calculator` — the run must contain a calculator step whose result matches an
-  independently computed answer;
-- `code` — the brief must contain a runnable artifact or a test plan with
-  acceptance criteria;
-- `planning` — the plan must expose ordered steps, owners, and a risk section.
-
-That is a larger change than a bug fix. The Eval Card makes the gap legible
-first, which is the precondition for closing it honestly.
+A real outcome evaluation needs independently checked correct answers,
+executable artifacts, citations/evidence, and trace/provider provenance.
+The current rubrics measure limited answer structure only. Real-provider
+quality and cost must be measured separately, with explicit budget and
+permission, rather than inferred from offline CI.
 
 ## Files
 

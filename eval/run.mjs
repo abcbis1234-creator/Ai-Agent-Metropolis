@@ -111,23 +111,12 @@ async function main() {
     }
   }
 
-const card = summarizeGolden({
-  provider,
-  traces,
-  outcome: ranOutcome.checked
-    ? {
-        checked: true,
-        passed: ranOutcome.passed,
-        total: ranOutcome.total,
-        checkedExpectations: ranOutcome.total,
-      }
-    : null,
-});
+  const card = summarizeGolden({ provider, traces, outcome: ranOutcome });
 
   console.log(renderEvalCard(card));
 
   if (ranOutcome && ranOutcome.checked) {
-    console.log(`\npass@1: ${ranOutcome.passAt1} (${ranOutcome.passed}/${ranOutcome.total} missions graded)`);
+    console.log(`\nStructural rubric pass@1 (not competence): ${ranOutcome.passAt1} (${ranOutcome.passed}/${ranOutcome.total} missions graded)`);
     if (ranOutcome.byCategory) {
       console.log('\nBy category:');
       for (const [cat, result] of Object.entries(ranOutcome.byCategory)) {
