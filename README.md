@@ -6,7 +6,7 @@ A multi-agent orchestrator (Agent Village runtime) with 8 LLM roles plus a deter
 
 ## Quick Start
 
-Get running in under 10 minutes with a free provider (Groq, OpenRouter, Gemini, etc.) or offline with the built-in mock provider.
+Run offline with the built-in deterministic mock, or use an explicitly approved hosted free model. See [Adaptive Intelligence Engine](docs/ADAPTIVE_ROUTING.md) for admission, limits and evidence boundaries.
 
 ### 1. Install
 
@@ -16,29 +16,27 @@ cd Ai-Agent-Metropolis
 npm install   # installs the single runtime dependency plus tooling
 ```
 
-### 2. Get a free API key (recommended)
+### 2. Configure optional hosted inference
 
-The system works offline with `mock` (deterministic, no network). For real LLM capabilities, get a free key:
-
-- **Groq** (recommended): https://console.groq.com — free tier includes Llama 3.3 70B
-- **OpenRouter**: https://openrouter.ai — free models including Llama, DeepSeek, Gemma
-- **Google Gemini**: https://aistudio.google.com — free tier
-- **Ollama** (local): https://ollama.com — run models locally, no API key
+Keep credentials in a private local `.env`, never in Git. Without an approved
+provider, the default is the clearly simulated mock. The managed router admits
+only canonical Groq endpoints and explicit OpenRouter `:free` model variants
+after an operator confirms the exact model and account are zero-charge.
 
 ### 3. Configure environment variables
 
-Create a `.env` file (or export these):
+The sample below is **illustrative**, not confirmation that the account or
+model is currently free. Review provider billing and quotas first.
 
 ```bash
-# Required for real provider
-GROQ_API_KEY=gsk_...          # from Groq console
+# Optional hosted inference (only after independent account/model review)
+GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-120b
+# VILLAGE_FREE_MODELS=groq/openai/gpt-oss-120b
+# VILLAGE_PROVIDER=groq
 
-# Optional: force a specific provider (mock, groq, gemini, openai, anthropic, deepseek, ollama)
-VILLAGE_PROVIDER=groq
-
-# Optional: offline mode (mock only, no network)
-# VILLAGE_OFFLINE=1
+# Offline without any model calls
+VILLAGE_OFFLINE=1
 
 # Optional: require auth on API routes
 # VILLAGE_API_TOKEN=your-secret-token
@@ -53,33 +51,25 @@ npm run dev      # watch mode (auto-restart on change)
 
 Open `http://127.0.0.1:3000` for the web UI, or `http://127.0.0.1:3000/director.html` for the creative workbench.
 
-### 5. Prove it works — Smoke Test
-
-Run the end-to-end smoke test. It sends a verifiable task ("compute 2+2 with the calculator") through the full 8-role pipeline and asserts the correct answer.
+### 5. Test the service
 
 ```bash
-# With mock provider (offline, no key needed)
-npm run smoke-test
-
-# With Groq (real free provider)
-GROQ_API_KEY=gsk_... npm run smoke-test -- --provider=groq
-
-# With a specific category
-npm run smoke-test -- --provider=groq --category=coding
+VILLAGE_OFFLINE=1 npm run smoke-test
+npm run audit:routing
 ```
 
-Expected output: `SMOKE TEST PASSED` with `hasAnswer: true` and `usedCalculator: true`.
+The smoke test checks startup and a completed mock stream, not intelligence.
 
-### 6. Release Gate with a free model
-
-Prove the system passes its own quality bar with Groq's Llama 3.3 70B:
+### 6. Measure correctness independently
 
 ```bash
-GROQ_API_KEY=gsk_... GROQ_MODEL=openai/gpt-oss-120b \
-  node eval/run.mjs --provider=groq --outcome
+npm run audit:ground-truth
+npm run --silent eval:ground-truth -- mock --split=frozen
 ```
 
-This runs the golden suite with outcome rubrics and reports pass@1. A green result means the system reliably completes real tasks with a free model.
+This reports actual task correctness separately from completion. Mock scores
+are not model-quality scores. See [Ground Truth Lab](docs/GROUND_TRUTH_LAB.md)
+for independent external answer submissions. No live calls are needed.
 
 ### 7. Full verification
 
@@ -389,16 +379,16 @@ point, an effort estimate, and a source. Start with the
 
 ## Providers
 
-Set `VILLAGE_PROVIDER` to `mock`, `openai`, `ollama`, `anthropic`, `gemini`, or
-`deepseek`. Without configuration, the server defaults to `mock` (deterministic,
-no network). Gemini and DeepSeek use their native streaming APIs; DeepSeek also
-supports reasoning-content streaming through the OpenAI-compatible adapter.
+Managed inference uses the free-only operator allowlist in
+[Adaptive Routing](docs/ADAPTIVE_ROUTING.md). `VILLAGE_PROVIDER` is a
+preference among eligible hosted models (or explicit `mock`), not spending
+authorization. The old explicit transport adapters remain for controlled
+manual evaluations and tests; they are not accessible through managed routing.
 
 Google comes in three distinct pieces — keep them separate:
 
 - **Gemini (model provider)** — registry entry retained, but deliberately
-  *not* auto-routed: the model router and fallback chains skip it unless an
-  operator explicitly selects `VILLAGE_PROVIDER=gemini`.
+  excluded from managed chat inference, including explicit client overrides.
 - **Google Search grounding (research)** — opt-in for `deep_research` via
   `GOOGLE_SEARCH_GROUNDING=1` + `GEMINI_API_KEY`. Gemini is called only as a
   search/grounding endpoint; returned URLs still pass the

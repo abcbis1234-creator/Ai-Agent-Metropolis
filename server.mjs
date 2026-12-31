@@ -32,7 +32,7 @@ import { redact, redactError } from './lib/redact.mjs';
 import { makeCrossSessionMemory } from './lib/cross-session-memory.mjs';
 import { planProject, exportProject, buildExports, FORMATS, PLATFORMS, ASPECTS, TONE_NAMES, PACE_NAMES, FPS_VALUES } from './lib/director.mjs';
 import { TEASER_DIR, isTeaserFilename, renderTeaser } from './lib/director-teaser.mjs';
-import { route as routeModel, listAvailableModels } from './lib/routing/free-first.mjs';
+import { routeModel, listRouteableModels } from './lib/model-router.mjs';
 import { classifyFailure } from './lib/failures.mjs';
 import { agentCard } from './lib/protocol/agent-card.mjs';
 import { toAgUiEvents, runStarted, runFinished, runError, sseFrame } from './lib/protocol/ag-ui.mjs';
@@ -667,10 +667,10 @@ async function route(req, res, url, ctx) {
   if (parts.length === 2 && parts[1] === 'route' && method === 'POST') {
     const body = await readJson(req);
     if (typeof body.message !== 'string' || !body.message.trim()) return sendError(res, 422, 'message required');
-    sendJson(res, 200, routeModel({ message: body.message, context: body.context ?? {} }));
+    sendJson(res, 200, routeModel(body.message, body.context ?? {}));
     return true;
   }
-  if (parts.length === 2 && parts[1] === 'route' && method === 'GET') { sendJson(res, 200, { models: listAvailableModels() }); return true; }
+  if (parts.length === 2 && parts[1] === 'route' && method === 'GET') { sendJson(res, 200, { models: listRouteableModels() }); return true; }
 
   // Runtime management endpoints (when distributed runtime is enabled)
   if (ctx.runtime) {
@@ -1160,10 +1160,13 @@ async function handleChat(req, res, conversationId, ctx, user) {
   if (typeof body.message !== 'string' || !body.message.trim()) return sendError(res, 422, 'message required');
   if (body.message.length > MAX_MESSAGE) return sendError(res, 422, `message exceeds ${MAX_MESSAGE} characters`);
 
+  const requestedProvider = body.provider ?? conversation.provider;
+  const routing = routeModel(body.message, requestedProvider ? { forceProvider: requestedProvider } : {});
+  if (!routing.provider) return sendError(res, routing.reason === 'approved_providers_temporarily_unavailable' ? 503 : 422, 'no eligible provider under hosted free-only policy');
   ctx.metrics.inc('chats');
   await ctx.store.appendMessage(conversationId, { role: 'user', content: body.message });
 
-  const provider = body.provider ?? conversation.provider ?? defaultProvider();
+  const provider = routing.provider;
   const run = ctx.store.createRun({ conversationId, provider, user, mission: body.message });
   if (idemKey) idempotencySet(idemKey, 200, { runId: run.id, status: 'streaming' });
   await streamRun(req, res, { ctx, user, conversationId, runId: run.id, message: body.message, provider, resume: false });

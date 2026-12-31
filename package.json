@@ -17,6 +17,7 @@
         "mcp": "node bin/mcp-server.mjs",
         "lint": "node scripts/lint.mjs",
         "test": "node --test tests/*.test.mjs",
+        "audit:routing": "node --test tests/model-router.test.mjs tests/routing.test.mjs tests/model-registry.test.mjs tests/provider-contract.test.mjs",
         "audit:mission": "node --test tests/mission-integrity.test.mjs tests/benchmark.test.mjs",
         "eval:ground-truth": "node scripts/ground-truth.mjs",
         "audit:ground-truth": "node scripts/ground-truth-audit.mjs",
