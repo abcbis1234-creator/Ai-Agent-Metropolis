@@ -22,7 +22,7 @@ test('verifyPlan enforces budget feasibility when a budget is supplied', () => {
   assert.match(withBudget.rejected[0].reason, /budget_exceeded/);
 });
 
-test('topoLevels orders dependencies by index and by tool name, tolerates cycles', () => {
+test('topoLevels orders dependencies by index and unique tool name, rejects cycles', () => {
   const byIndex = topoLevels([
     { tool: 'deploy' },
     { tool: 'build', dependsOn: [0] },
@@ -39,12 +39,10 @@ test('topoLevels orders dependencies by index and by tool name, tolerates cycles
   const independent = topoLevels([{ tool: 'a' }, { tool: 'b' }]);
   assert.deepStrictEqual(independent, [[0, 1]]);
 
-  const cyclic = topoLevels([
+  assert.throws(() => topoLevels([
     { tool: 'a', dependsOn: [1] },
     { tool: 'b', dependsOn: [0] },
-  ]);
-  // Cycle degrades to one sequential level instead of throwing.
-  assert.deepStrictEqual(cyclic, [[0, 1]]);
+  ]), /dependency cycle/);
 });
 
 test('approval handoff: pre-approved tool waits succeed, unapproved time out', async () => {
