@@ -379,7 +379,7 @@ export async function createApp({ store, metrics } = {}) {
       const url = new URL(req.url ?? '/', 'http://localhost');
       res.problemInstance = url.pathname;
       const ip = req.socket.remoteAddress ?? 'unknown';
-      const isRun = req.method === 'POST' && /^\/api\/(conversations\/[^/]+\/chat|runs\/[^/]+\/resume|godmode|town\/tick)$/.test(url.pathname);
+      const isRun = req.method === 'POST' && /^\/api\/(conversations\/[^/]+\/chat|runs\/[^/]+\/resume|godmode|town\/tick|citizens\/[^/]+\/academy\/model\/[^/]+\/attempt)$/.test(url.pathname);
       // While draining, refuse new run-creating requests with 503 + Retry-After.
       if (ctx.draining && isRun) {
         res.setHeader('Retry-After', '5');
@@ -1059,6 +1059,39 @@ async function route(req, res, url, ctx) {
     const citizenId = decodeURIComponent(parts[2]);
     if (parts.length === 4 && method === 'GET') {
       return sendJson(res, 200, await ctx.academy.overview(user, citizenId));
+    }
+    if (parts[4] === 'model') {
+      if (parts.length === 5 && method === 'GET') return sendJson(res, 200, await ctx.academy.overview(user, citizenId, 'model'));
+      if (parts.length !== 7 || method !== 'POST') return sendError(res, 404, 'Unknown model practice endpoint');
+      const topicId = decodeURIComponent(parts[5]);
+      const action = parts[6];
+      if (!['start', 'attempt', 'discard'].includes(action)) return sendError(res, 404, 'Unknown model practice action');
+      const body = await readJson(req, 8192);
+      if (action === 'start') {
+        if (Object.keys(body).length) return sendError(res, 422, 'Start accepts an empty JSON object');
+        return sendJson(res, 200, await ctx.academy.start(user, citizenId, topicId, 'model'));
+      }
+      if (Object.keys(body).length !== 1 || typeof body.questionId !== 'string' || body.questionId.length > 64) {
+        return sendError(res, 422, 'Provide only questionId');
+      }
+      if (action === 'discard') return sendJson(res, 200, await ctx.academy.discardModel(user, citizenId, topicId, body.questionId));
+      if (ctx.draining || ctx.killSwitch || ctx.aborts.size >= MAX_ACTIVE_RUNS) return sendError(res, 503, 'Model practice unavailable');
+      const ac = new AbortController();
+      // Unique key, so a duplicate request cannot remove the original controller.
+      const key = 'academy:' + crypto.randomUUID();
+      ctx.aborts.set(key, ac);
+      const closed = () => { if (!res.writableEnded) ac.abort(); };
+      res.on('close', closed);
+      try {
+        const result = await ctx.academy.attemptModel(user, citizenId, topicId, body.questionId, {
+          signal: ac.signal, allowed: () => !ctx.draining && !ctx.killSwitch,
+        });
+        if (!res.destroyed) return sendJson(res, 200, result);
+        return true;
+      } finally {
+        res.off('close', closed);
+        ctx.aborts.delete(key);
+      }
     }
     if (parts.length === 6 && method === 'POST' && ['start', 'submit'].includes(parts[5])) {
       const body = await readJson(req, 8192);

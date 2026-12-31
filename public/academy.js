@@ -1,10 +1,11 @@
 // Same-origin session authentication; no API credentials are stored or requested here.
 const $ = id => document.getElementById(id);
-const ui = Object.fromEntries(['citizen', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
+const ui = Object.fromEntries(['citizen', 'track', 'model-controls', 'model-status', 'model-attempt', 'model-discard', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
 let overview = null, selected = null, busy = false;
 const phaseNames = { diagnostic: 'Diagnostic', practice: 'Guided practice', transfer: 'Fresh transfer', practice_complete: 'Practice complete', attempt_limit: 'Attempt limit reached' };
 const active = () => overview?.topics.find(topic => topic.id === selected);
-const base = () => '/api/citizens/' + encodeURIComponent(ui.citizen.value) + '/academy';
+const modelTrack = () => ui.track.value === 'model';
+const base = () => '/api/citizens/' + encodeURIComponent(ui.citizen.value) + '/academy' + (modelTrack() ? '/model' : '');
 const endpoint = action => base() + '/' + encodeURIComponent(selected) + '/' + action;
 
 async function api(url, body) {
@@ -34,16 +35,27 @@ function render() {
   ui.phase.textContent = topic ? phaseNames[topic.phase] ?? topic.phase : '';
   ui.goal.textContent = topic?.goal ?? 'Choose or create a citizen to begin.';
   ui.start.hidden = !topic || !!topic.question || ['practice_complete', 'attempt_limit'].includes(topic.phase);
-  ui['answer-form'].hidden = !topic?.question;
+  ui['answer-form'].hidden = !topic?.question || modelTrack();
+  ui.prompt.hidden = !topic?.question;
+  ui['model-controls'].hidden = !modelTrack() || !topic?.question;
+  const reservation = topic?.modelAttempt;
+  ui['model-attempt'].hidden = !!reservation;
+  ui['model-discard'].hidden = !topic?.question;
+  ui['model-status'].textContent = reservation?.status === 'failed'
+    ? 'Not graded: ' + reservation.reason + '. Discard and start a fresh exercise.'
+    : reservation?.status === 'in_flight'
+      ? 'Reserved or interrupted. Refresh to check the outcome; discard only after the request has stopped.'
+      : 'One governed exercise, with permitted fallback before output. No simulated answers. Progress measures practice, not model training or certification.';
   ui.prompt.textContent = topic?.question?.prompt ?? '';
   ui['history-title'].hidden = !topic?.history.length;
   ui.history.replaceChildren();
   for (const entry of (topic?.history ?? []).slice().reverse()) {
     const li = document.createElement('li');
-    li.textContent = (entry.pass ? 'Passed' : 'Not passed') + ' · ' + (phaseNames[entry.phase] ?? entry.phase) + ' · Level ' + entry.levelAfter;
+    li.textContent = (entry.pass ? 'Passed' : 'Not passed') + ' · ' + (phaseNames[entry.phase] ?? entry.phase) + ' · Level ' + entry.levelAfter
+      + (entry.provenance ? ' · Requested ' + entry.provenance.provider + '/' + entry.provenance.model : '');
     ui.history.append(li);
   }
-  for (const control of [ui.citizen, ui.refresh, ui.name, ui.start, ui.answer, ...ui['create-citizen'].querySelectorAll('button'), ...ui['answer-form'].querySelectorAll('button')]) control.disabled = busy;
+  for (const control of [ui.citizen, ui.track, ui['model-attempt'], ui['model-discard'], ui.refresh, ui.name, ui.start, ui.answer, ...ui['create-citizen'].querySelectorAll('button'), ...ui['answer-form'].querySelectorAll('button')]) control.disabled = busy;
 }
 
 async function action(fn) {
@@ -76,6 +88,7 @@ function replaceTopic(progress) {
 }
 
 ui.refresh.addEventListener('click', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadCitizens(); }));
+ui.track.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
 ui.citizen.addEventListener('change', () => action(async () => { ui.answer.value = ''; ui.feedback.textContent = ''; await loadOverview(); }));
 ui['create-citizen'].addEventListener('submit', event => {
   event.preventDefault();
@@ -96,4 +109,13 @@ ui['answer-form'].addEventListener('submit', event => {
     replaceTopic(progress); ui.feedback.textContent = result.feedback; ui.answer.value = '';
   });
 });
+ui['model-attempt'].addEventListener('click', () => action(async () => {
+  const { result, progress } = await api(endpoint('attempt'), { questionId: active().question.id });
+  replaceTopic(progress);
+  ui.feedback.textContent = result ? result.feedback + ' Requested model: ' + result.provenance.provider + '/' + result.provenance.model : 'No grade recorded.';
+}));
+ui['model-discard'].addEventListener('click', () => action(async () => {
+  replaceTopic(await api(endpoint('discard'), { questionId: active().question.id }));
+  ui.feedback.textContent = 'Exercise discarded without a grade. Start a fresh exercise.';
+}));
 action(loadCitizens);
