@@ -1058,10 +1058,10 @@ async function route(req, res, url, ctx) {
   if (parts[1] === 'citizens' && parts[3] === 'academy') {
     const citizenId = decodeURIComponent(parts[2]);
     if (parts.length === 4 && method === 'GET') {
-      return sendJson(res, 200, await ctx.academy.overview(user, citizenId));
+      return sendJson(res, 200, await ctx.academy.overview(user, citizenId, 'manual', url.searchParams.get('curriculum') ?? undefined));
     }
     if (parts[4] === 'model') {
-      if (parts.length === 5 && method === 'GET') return sendJson(res, 200, await ctx.academy.overview(user, citizenId, 'model'));
+      if (parts.length === 5 && method === 'GET') return sendJson(res, 200, await ctx.academy.overview(user, citizenId, 'model', url.searchParams.get('curriculum') ?? undefined));
       if (parts.length !== 7 || method !== 'POST') return sendError(res, 404, 'Unknown model practice endpoint');
       const topicId = decodeURIComponent(parts[5]);
       const action = parts[6];
