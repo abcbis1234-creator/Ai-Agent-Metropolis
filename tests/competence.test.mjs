@@ -252,3 +252,61 @@ test('schema v3 migrates to v4 and preserves citizen data', async () => {
   const backup = JSON.parse(await readFile(`${path}.bak`, 'utf8'));
   assert.equal(backup.version, 3);
 });
+
+test('current competence requires unexpired evidence and current signer, suite and manifest', async () => {
+  const { store } = await makeStore();
+  const issuedAt = Date.now();
+  let time = issuedAt;
+  const registry = registryFor(store, { now: () => time, maxAgeMs: 1000 });
+  const query = { owner: 'owner-a', citizenId: 'citizen-ada', capabilityId };
+  await registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope({ issuedAt }), { owner: 'owner-a' });
+  assert.equal(registry.get(query).status, 'competent');
+  time += 1001;
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+  time = issuedAt;
+  registry.trustedKeys = {};
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+  registry.trustedKeys = { 'trusted-evaluator-2026': publicKey };
+  registry.suites = { [capabilityId]: { ...suite, suiteHash: 'e'.repeat(64) } };
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+  registry.suites = { [capabilityId]: suite };
+  const manifest = capability.manifestHash;
+  try {
+    capability.manifestHash = 'f'.repeat(64);
+    assert.equal(registry.get(query).status, 'needs_reassessment');
+  } finally { capability.manifestHash = manifest; }
+  assert.equal(registry.get(query).status, 'competent');
+  store.data.competenceAssessments[0].outcome = 'fail';
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+});
+
+test('delayed older pass cannot override newer failure; ambiguous issuance times fail closed', async () => {
+  const { store } = await makeStore();
+  const registry = registryFor(store);
+  const t = Date.now() - 10;
+  const query = { owner: 'owner-a', citizenId: 'citizen-ada', capabilityId };
+  await registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope({ assessmentId: 'newer', issuedAt: t + 1, transfer: false }), { owner: 'owner-a' });
+  await registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope({ assessmentId: 'older', issuedAt: t }), { owner: 'owner-a' });
+  assert.equal(registry.get(query).status, 'not_competent');
+  assert.equal(registry.get(query).latest.assessmentId, 'newer');
+  await registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope({ assessmentId: 'ambiguous', issuedAt: t + 1 }), { owner: 'owner-a' });
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+});
+
+test('unacknowledged assessment cannot grant competence', async () => {
+  const { store } = await makeStore();
+  const registry = registryFor(store);
+  let reject;
+  store.save = ({ strict } = {}) => {
+    assert.equal(strict, true);
+    return new Promise((resolve, rej) => { reject = rej; });
+  };
+  const pending = registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope(), { owner: 'owner-a' });
+  const query = { owner: 'owner-a', citizenId: 'citizen-ada', capabilityId };
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+  reject(Error('simulated disk failure'));
+  await assert.rejects(pending, /disk failure/);
+  assert.equal(store.listCompetenceAssessments().length, 0);
+  assert.equal(registry.get(query).status, 'needs_reassessment');
+  await assert.rejects(registry.recordAssessment('citizen-ada', capabilityId, signedEnvelope(), { owner: 'owner-a' }), /reconciliation/);
+});

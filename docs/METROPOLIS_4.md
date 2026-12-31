@@ -76,3 +76,7 @@ The architecture choices above are adapted to this repository's actual code and 
 ## Phase 4 — Academy practice foundation
 
 [Metropolis Academy](ACADEMY.md) provides a bounded, versioned, deterministic practice loop with persistent citizen progress, Socratic feedback and fresh transfer tasks. Its results are explicitly not signed competence evidence and do not authorize any additional tool or model access. The remaining durable-learning roadmap (lesson quarantine, provenance, freshness and cumulative budget reconciliation) remains open.
+
+## Phase 4 — independent examination
+
+[Private examiner](PRIVATE_EXAM.md) adds an offline, one-attempt fresh binary-search transfer examination with a private examiner plan, answer-only question packet and exact independent scoring. It also hardens current signed-competence validity and storage acknowledgement. External submissions remain unattested and cannot certify a citizen or change the model router. A separately trusted examiner and observed real model identity are still required.
