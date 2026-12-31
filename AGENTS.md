@@ -67,6 +67,6 @@ Before requesting review, confirm:
 - [ ] Path traversal and security headers intact (if `server.mjs` touched)
 
 ## Academy practice
-- `lib/academy/` implements versioned, synthetic, exact-answer practice; tests must cover negative answers, replay, failure and owner isolation.
+- `lib/academy/` implements versioned, synthetic exact-answer and bounded function-construction practice; tests must cover negative answers, replay, failure and owner isolation. Never pass learner body text to eval, Function, vm, a shell, subprocess or host-language interpreter. Only the reviewed finite grammar in mini-python.mjs may interpret it; preserve its source, expression, integer, nesting, input and step limits.
 - Practice scores never certify competence, alter model routing, grant capability permissions or get imported into trusted memory. Independent signed competence evidence is separate.
 - Keep provider-driven practice behind the reviewed managed routing path; do not make real inference calls in offline verification. See `docs/ACADEMY.md`.

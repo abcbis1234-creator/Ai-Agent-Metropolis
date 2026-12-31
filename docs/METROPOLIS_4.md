@@ -84,3 +84,7 @@ The architecture choices above are adapted to this repository's actual code and 
 ## Phase 4 — programming Academy expansion
 
 Python fundamentals now joins binary search as a separate versioned curriculum in the Academy: six code-reading and constrained debugging topics with diagnostic, guided and fresh-transfer stages. Both manual and governed model tracks preserve separate progress by topic and curriculum. The independent Python examiner adds 24 fresh, balanced tasks with distinct templates and oracle, preserving the original private exam protocol. Neither practice nor an exam receipt proves general code-writing skill, identity, model training or signed competence. No provider, dependency, execution permission or automatic model call was added.
+
+## Phase 4 — bounded program construction and examination
+
+The third Academy curriculum moves from exact-output prediction to small function construction: branching, filter/count, conditional totals, and longest contiguous runs. Every solution is checked across 16 inputs inside a strict, operation-bounded Python-style grammar with no access to host code execution, tools, files or network. A separate private exam profile measures 12 different tasks across 120 input evaluations using independent reference oracles. These public curricula and finite external exams do not imply fine-tuning, general programming competence, observed identity, or signed certification. The existing provider route, permissions and earlier exam formats remain unchanged.
