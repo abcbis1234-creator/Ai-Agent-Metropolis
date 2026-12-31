@@ -19,6 +19,10 @@
         <label for="citizen">Citizen</label>
         <select id="citizen"><option value="">Loading…</option></select>
       </div>
+      <div>
+        <label for="track">Practice track</label>
+        <select id="track"><option value="manual">Manual practice</option><option value="model">Model practice</option></select>
+      </div>
       <button id="refresh" type="button" class="secondary">Refresh</button>
       <form id="create-citizen">
         <label for="name">New citizen</label>
@@ -38,8 +42,15 @@
         <div class="exercise-heading"><h2 id="topic-title">Select a topic</h2><span id="phase"></span></div>
         <p id="goal"></p>
         <button id="start" type="button" hidden>Start or resume exercise</button>
+        <pre id="prompt" hidden></pre>
+        <div id="model-controls" hidden>
+          <p id="model-status" role="status"></p>
+          <div class="inline">
+            <button id="model-attempt" type="button">Request one model answer</button>
+            <button id="model-discard" type="button" class="secondary">Discard exercise</button>
+          </div>
+        </div>
         <form id="answer-form" hidden>
-          <pre id="prompt"></pre>
           <label for="answer">JSON answer</label>
           <textarea id="answer" rows="5" maxlength="4096" required spellcheck="false" placeholder="Enter the requested JSON object"></textarea>
           <button type="submit">Check answer</button>

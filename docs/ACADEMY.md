@@ -1,6 +1,6 @@
-# Metropolis Academy — guided practice, first slice
+# Metropolis Academy — guided and model practice
 
-The Academy adds a real, local, question-driven curriculum for persistent citizens. A deterministic examiner checks the exact answer independently of any model's prose. No credential, provider, generated-code execution, new dependency or paid operation is necessary.
+The Academy adds a real, local, question-driven curriculum for persistent citizens. A deterministic examiner checks the exact answer independently of any model's prose. Manual practice requires no credential, provider, generated-code execution, new dependency or paid operation.
 
 Open **Citizen Academy** from the home page (or `/academy.html`), choose or create a citizen, and work through four binary-search topics: sorted input, midpoint/bound updates, lower bound and duplicates, and complete search traces. The operator or an external agent can supply an answer; the Academy does not pretend that an LLM actually answered if it did not. No scripted model results are passed off as real inference.
 
@@ -27,13 +27,28 @@ All Academy endpoints use the existing server authentication and citizen ownersh
 
 Levels can decrease after an incorrect answer. Level 5 means only **practice complete for this version**, never "agent mastered binary search" or "citizen is certified." Every response labels certification as `not_assessed`. The existing independent signed competence registry remains the sole certification mechanism; practice does not modify skills, capability status, memories or model routing.
 
-State schema 8 migrates existing stores, preserving citizens and signed assessments. The existing JSON/SQLite store persists one bounded progress record per citizen/topic; recent history retains at most 24 outcomes with question/answer hashes (not raw submitted answers). A curriculum version change starts fresh practice. Each topic has a 10,000-attempt ceiling. Store writes are acknowledged strictly; on ambiguous persistence failure the Academy instance refuses further practice until state is reconciled. The current storage model assumes one writer process, not distributed transactions.
+State schema 8 migrates existing stores, preserving citizens and signed assessments. The existing JSON/SQLite store persists separate bounded progress records per citizen/topic/track; recent history retains at most 24 outcomes with question/answer hashes (not raw submitted answers). A curriculum version change starts fresh practice. Each topic has a 10,000-attempt ceiling. Store writes are acknowledged strictly; on ambiguous persistence failure the Academy instance refuses further practice until state is reconciled. The current storage model assumes one writer process, not distributed transactions.
+
+## Model practice — explicit, bounded and governed
+
+Select **Model practice** in the Academy. Start an exercise, then select **Request one model answer**. The server sends only the generated synthetic prompt and a fixed exercise instruction to its existing governed hosted routing path. It does not send citizen names, private memory, API credentials in prompts, or grader answers. No new provider, connector, key, local model or dependency is required. Existing server admission is necessary and is checked again by the router; offline mode, explicit mock mode, missing credentials or lack of an admitted route never produce a simulated practice success.
+
+The model track has separate levels, questions and history from manual submissions. It does not represent a trained or fine-tuned citizen. Later questions adapt to the deterministic grade through the existing practice/transfer curriculum. Different admitted models can answer different exercises; recorded levels are for the citizen's practice session, not a model-specific benchmark.
+
+- `GET /api/citizens/:citizenId/academy/model`: separate progress.
+- `POST /api/citizens/:citizenId/academy/model/:topicId/start`: empty object, issue or resume a question.
+- `POST /api/citizens/:citizenId/academy/model/:topicId/attempt`: only `questionId`, never caller-supplied answer, model ID, prompt, or score. Request selection, quota and pre-output fallback remain inside the shared route.
+- `POST /api/citizens/:citizenId/academy/model/:topicId/discard`: only `questionId`, discard an inactive or interrupted question without a grade. A new question uses a fresh sequence.
+
+A durable reservation precedes outbound inference. A repeated graded question returns its prior recent result; duplicate pending requests are rejected. A failure before output may fall back within the governed chain, but a failed or uncertain exercise is not automatically retried. After a restart or failure, refresh; if the request has stopped, discard before starting a new question. A live request cannot be discarded. The track is bounded by 10,000 issued exercises per topic, two active model exercises per instance, a 30-second request deadline, 512 output tokens per provider and a 4096-byte answer ceiling. Disconnect, server drain and kill switch cancel active requests. Quota/admission limits still apply across all governed usage.
+
+Only a complete nonempty hosted stream with a reported normal stop is graded. A complete invalid JSON answer is graded incorrect; truncated, oversized, cancelled or uncertain streams receive no grade. A recent graded result includes requested provider/model identity (not attestation), route events and hashes. An ungraded failure keeps its sanitized trace until the question is discarded. Raw answer and reasoning text are not persisted. Transport health observations remain part of the shared router, but the practice grade never updates model ranking. This is not a confidential exam, a guarantee of zero cost on a misconfigured account, or an unattended training service.
 
 ## Verify
 
 ```sh
-VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 node --test tests/academy.test.mjs
+VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 node --test tests/academy.test.mjs tests/academy-model.test.mjs
 VILLAGE_SKIP_DOTENV=1 VILLAGE_OFFLINE=1 npm run verify
 ```
 
-Controls cover known answers, wrong/malformed outputs, fresh inputs, negative transfer, replay, ownership, restart for JSON and SQLite, migration, persistence failure, and real HTTP requests. All tasks are public synthetic practice. A model with access to the code can inspect the evaluator; new numeric inputs do not constitute a confidential holdout. The fixed curriculum does not exercise general programming skill, weight updates, long-term retention, actual source research or independent provider competence. Automated tutoring via the governed provider path, additional curricula, private held-out examination and real-provider evaluation are subsequent reviewable slices, not claimed here.
+Controls cover known answers, wrong/malformed outputs, fresh inputs, negative transfer, replay, ownership, restart for JSON and SQLite, migration, persistence failure, and real HTTP requests. All tasks are public synthetic practice. A model with access to the code can inspect the evaluator; new numeric inputs do not constitute a confidential holdout. The fixed curriculum does not exercise general programming skill, weight updates, long-term retention, actual source research or independent provider competence. The model track uses synthetic transport fixtures in tests, not actual external inference. Additional curricula, private held-out examination and real-provider evaluation are subsequent reviewable slices, not claimed here.
