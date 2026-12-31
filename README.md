@@ -280,18 +280,21 @@ leak-only gate on the same traces, giving the evaluator a **mutation score**:
 [the silence-loophole note](docs/research/EVAL_SILENCE_LOOPHOLE.md) for the
 experiment, results, and limitations.
 
-The golden suite is a liveness check, not an outcome eval, and now says so. Its
-**Eval Card** (`npm run eval:card`) records 18/18 missions completing the SSE
-contract while 94.4% execute no planner steps or tools and the critic accepts
-100% of them. The card is written to `reports/eval-card.json` and
-`reports/eval-card.md`; it flips to `OUTCOME_GRADED` only when a rubric grades
-every declared expectation. See
+The default golden suite is a liveness check, not an outcome evaluation.
+**Eval Card** (`npm run eval:card`) additionally runs offline structural
+rubrics on the final delivered reviewer answer, never on request or planner
+text. The card reports rubric coverage and pass counts separately from the SSE
+contract and explicitly says real AI competence is not verified. A green build
+does not require the simulated provider to solve missions; the mock outcome
+score is diagnostic. The card is written to `reports/eval-card.json` and
+`reports/eval-card.md`. `OUTCOME_GRADED` means every declared expectation received
+a grade, not that any answer is correct. See
 [the Eval Card note](docs/research/EVAL_CARDS.md).
 
     npm run score            # Groq baseline; two runs per generation; writes reports/baseline/gen<N>.md
     npm run score:selftest   # no-network evaluator integrity audit
     npm run eval:audit       # alias for score:selftest
-    npm run eval:card        # golden-suite disclosure card (liveness vs outcome)
+    npm run eval:card        # golden-suite disclosure (mock structural diagnostics, not competence)
 
 ## API
 
@@ -354,7 +357,7 @@ every declared expectation. See
 - `npm run eval:security` — adversarial prompt-injection suite
 - `npm run score` — Phase 0 scoreboard (Groq; two runs per generation)
 - `npm run score:selftest` / `npm run eval:audit` — evaluator integrity audit
-- `npm run eval:card` — golden-suite disclosure card (liveness vs outcome)
+- `npm run eval:card` — golden-suite disclosure (mock structural diagnostics, not competence)
 - `npm run ideas:check` — validate the upgrade catalog
 - `npm run lc:citizen` / `lc:score` / `lc:finalize` / `lc:verdict` / `lc:verify` — Living City pipeline
 - `npm run verdict:ledger` / `verdict:citizen` — Living City acceptance suites

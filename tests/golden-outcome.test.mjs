@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome, RUBRICS } from '../lib/evaluation/golden-suite.mjs';
+import { gradeOutcome, gradeTraceOutcome, finalReviewerAnswer, RUBRICS } from '../lib/evaluation/golden-suite.mjs';
 
 test('gradeOutcome: calculator passes with numeric answer', () => {
   const r = gradeOutcome('calculator', '15% of 240 is 36.');
@@ -65,4 +65,30 @@ test('RUBRICS exports all golden expect categories', () => {
     'long_context', 'multimodal', 'agentic', 'generalist', 'image', 'audio',
   ]);
   for (const cat of expects) assert.ok(RUBRICS[cat], `missing rubric for ${cat}`);
+});
+
+
+test('outcome grading does not count prompts, planner events, or superseded answers', () => {
+  const good = 'Day 1: project kickoff, stakeholder alignment, and requirements gathering. Day 2: development, implementation, and internal review. Day 3: testing, quality assurance, launch, and post-launch review with milestone tracking and rollback planning.';
+  const events = [
+    { event: 'planner_raw', data: { content: good } },
+    { event: 'message_end', data: { agentId: 'reviewer', content: good } },
+    { event: 'message_end', data: { agentId: 'reviewer', content: 'Just do it.' } },
+    { event: 'message_end', data: { agentId: 'planner', content: good } },
+    { event: 'budget', data: {} },
+    { event: 'done', data: {} },
+  ];
+  const trace = { expect: 'planning', status: 200, events, text: good };
+  assert.equal(finalReviewerAnswer(events), 'Just do it.');
+  assert.equal(gradeTraceOutcome(trace).pass, false);
+  events[2].data.content = good;
+  assert.equal(gradeTraceOutcome(trace).pass, true);
+  assert.equal(gradeTraceOutcome({ ...trace, status: 500 }).pass, false);
+});
+
+test('generic mock echoes cannot pass any structural rubric', () => {
+  for (const expect of Object.keys(RUBRICS)) {
+    assert.equal(gradeOutcome(expect, '[mock] reviewed: 36 step 1 project launch useful solution').pass, false);
+  }
+  assert.equal(gradeOutcome('toString', 'anything').pass, null);
 });

@@ -34,11 +34,12 @@ This file guides AI systems (and humans) who want to contribute to Agent Village
 
 ## Testing
 
-- `npm run lint` — syntax-checks `server.mjs`, `lib/*.mjs`, `public/app.js`, `bin/cli.mjs`, and `tests/*.mjs`.
+- `npm run lint` — syntax-checks each tracked or non-ignored new JavaScript file separately in the Git checkout (including nested files).
 - `npm test` — runs the Node built-in test suite under `tests/`.
 - `npm run eval` — golden routing suite (`eval/golden.json`).
 - `npm run eval:security` — adversarial prompt-injection suite (`eval/adversarial.json`); verifies untrusted mission text never becomes instructions, leaks server secrets, or escapes deliverable bounds.
-- `npm run verify` — lint + test + both evals. Run this before opening a PR.
+- `npm run eval:card` — reports mock structural rubric coverage and passes separately from liveness; it does not verify AI competence.
+- `npm run verify` — complete offline verification suite. Run this before opening a PR; a green suite is not a real-provider intelligence benchmark.
 - Add tests for any new route or behavior change. New observability/cancel/accounting surface is covered in `tests/server.test.mjs`.
 
 ## Commit message style
