@@ -38,6 +38,10 @@ The mission audit exercises the real orchestrator, real JSON store, strict disk 
 - The benchmark's exact logic fixture and arithmetic checks are narrow ground truths. Code and research require independent correctness, source and artifact evaluations. The mock provider's all-fail result is expected and cannot be treated as live model quality.
 - No new connectors or services, no changes to main, no automatic merge. The separate animated-shorts studio is out of scope.
 
+## Phase 2 implementation checkpoint
+
+The first ground-truth laboratory slice is implemented in [GROUND_TRUTH_LAB.md](GROUND_TRUTH_LAB.md). It adds 48 versioned deterministic tasks across six categories, exact JSON and real file outcome grading, 472 grader controls, a real artifact positive/negative control, a no-credential mock harness, and answer-only external candidate scoring/comparison. The mock completed 48/48 tasks across two splits and solved 0/48; this is a truthful local baseline, not a live model result. Real-provider identity, private held-out tasks and repeatability remain necessary before routing or competence promotion.
+
 ## Ordered next release slices
 
 | Slice | Main deliverable | Acceptance evidence |
