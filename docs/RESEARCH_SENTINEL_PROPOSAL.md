@@ -1,6 +1,6 @@
 # Metropolis Sentinel — proposed reliability research
 
-**Status: AI-assisted research proposal for review (2027-01-01). Not implemented, not validated, not a production feature.** No novelty, performance, or correctness claim has been established.
+**Status: AI-assisted research proposal for review (2027-01-01).** An isolated [public-development baseline lab](../research/sentinel/README.md) now supports initial simulator experiments. The proposed Sentinel policy is not implemented or validated and is not a production feature. No scientific novelty or performance claim has been established.
 
 ## Problem and research question
 
