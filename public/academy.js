@@ -1,6 +1,6 @@
 // Same-origin session authentication; no API credentials are stored or requested here.
 const $ = id => document.getElementById(id);
-const ui = Object.fromEntries(['citizen', 'track', 'curriculum', 'lesson', 'model-controls', 'model-status', 'model-attempt', 'model-discard', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
+const ui = Object.fromEntries(['citizen', 'track', 'curriculum', 'lesson', 'model-controls', 'model-status', 'model-attempt', 'model-discard', 'refresh', 'create-citizen', 'name', 'status', 'topics', 'topic-title', 'phase', 'goal', 'start', 'answer-form', 'prompt', 'answer-label', 'answer', 'feedback', 'history-title', 'history'].map(id => [id, $(id)]));
 let overview = null, selected = null, busy = false;
 const phaseNames = { diagnostic: 'Diagnostic', practice: 'Guided practice', transfer: 'Fresh transfer', practice_complete: 'Practice complete', attempt_limit: 'Attempt limit reached' };
 const active = () => overview?.topics.find(topic => topic.id === selected);
@@ -38,6 +38,11 @@ function render() {
   // Show concept notes only during guided practice, never during diagnostics or transfer.
   ui.lesson.hidden = !topic?.lesson || topic.phase !== 'practice';
   ui.start.hidden = !topic || !!topic.question || ['practice_complete', 'attempt_limit'].includes(topic.phase);
+  const programBody = topic?.submissionFormat === 'program_body';
+  ui['answer-label'].textContent = programBody ? 'Function body (restricted Python)' : 'JSON answer';
+  ui.answer.maxLength = programBody ? 1600 : 4096;
+  ui.answer.rows = programBody ? 10 : 5;
+  ui.answer.placeholder = programBody ? 'Enter the function body, without def. Indent nested blocks by four spaces.' : 'Enter the requested JSON object';
   ui['answer-form'].hidden = !topic?.question || modelTrack();
   ui.prompt.hidden = !topic?.question;
   ui['model-controls'].hidden = !modelTrack() || !topic?.question;
@@ -55,6 +60,7 @@ function render() {
   for (const entry of (topic?.history ?? []).slice().reverse()) {
     const li = document.createElement('li');
     li.textContent = (entry.pass ? 'Passed' : 'Not passed') + ' · ' + (phaseNames[entry.phase] ?? entry.phase) + ' · Level ' + entry.levelAfter
+      + (Number.isInteger(entry.hiddenTotal) ? ' · ' + (entry.publicPassed + entry.hiddenPassed) + '/' + (entry.publicTotal + entry.hiddenTotal) + ' cases' : '')
       + (entry.provenance ? ' · Requested ' + entry.provenance.provider + '/' + entry.provenance.model : '');
     ui.history.append(li);
   }
@@ -113,7 +119,7 @@ ui.start.addEventListener('click', () => action(async () => {
 ui['answer-form'].addEventListener('submit', event => {
   event.preventDefault();
   action(async () => {
-    const { result, progress } = await api(endpoint('submit'), { questionId: active().question.id, answer: ui.answer.value });
+    const { result, progress } = await api(endpoint('submit'), { questionId: active().question.id, answer: active().submissionFormat === 'program_body' ? JSON.stringify({ body: ui.answer.value }) : ui.answer.value });
     replaceTopic(progress); ui.feedback.textContent = result.feedback; ui.answer.value = '';
   });
 });

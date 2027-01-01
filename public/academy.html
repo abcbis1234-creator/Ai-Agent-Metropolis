@@ -12,7 +12,7 @@
   <main>
     <header class="intro">
       <h1>Citizen learning</h1>
-      <p>Practice Python fundamentals or binary search through diagnostics, guided questions and fresh transfer exercises. Practice scores do not certify competence.</p>
+      <p>Practice Python, algorithms and program construction through diagnostics, guided questions and fresh transfer exercises. Practice scores do not certify competence.</p>
     </header>
     <section class="citizen-panel" aria-label="Select citizen">
       <div>
@@ -36,7 +36,7 @@
     <div class="workspace">
       <section class="topics" aria-label="Curriculum">
         <label for="curriculum">Curriculum</label>
-        <select id="curriculum"><option value="python-fundamentals">Python fundamentals</option><option value="binary-search">Binary search</option></select>
+        <select id="curriculum"><option value="python-fundamentals">Python fundamentals</option><option value="binary-search">Binary search</option><option value="program-construction">Program construction</option></select>
         <div id="topics"></div>
       </section>
       <section class="exercise" aria-label="Exercise">
@@ -53,7 +53,7 @@
           </div>
         </div>
         <form id="answer-form" hidden>
-          <label for="answer">JSON answer</label>
+          <label for="answer" id="answer-label">JSON answer</label>
           <textarea id="answer" rows="5" maxlength="4096" required spellcheck="false" placeholder="Enter the requested JSON object"></textarea>
           <button type="submit">Check answer</button>
         </form>

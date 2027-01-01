@@ -118,7 +118,7 @@ for (const backend of ['json', 'sqlite']) {
     const binary = await academy.start(OWNER, CID, 'search-trace');
     const initial = await academy.overview(OWNER, CID, 'manual', CURRICULUM);
     assert.equal(initial.topics.length, 6);
-    assert.equal(initial.curricula.length, 2);
+    assert.equal(initial.curricula.length, 3);
     assert.equal(initial.curriculumVersion, practice.CURRICULUM_VERSION);
     assert.equal((await academy.overview(OWNER, CID)).topics.length, 4);
     let progress = await academy.start(OWNER, CID, TOPIC);

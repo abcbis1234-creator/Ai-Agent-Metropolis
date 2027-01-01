@@ -95,7 +95,7 @@ async function score(path, submittedPath) {
 async function main() {
   const [mode, ...args] = process.argv.slice(2);
   if (mode === '--help' || mode === '-h') {
-    console.log('node scripts/private-exam.mjs create <new-private-directory-outside-repo> <candidate-label> [binary-search|python-fundamentals]\nnode scripts/private-exam.mjs score <private-directory> <submission.json>\nShare only questions.json. No provider calls, signing or certification.');
+    console.log('node scripts/private-exam.mjs create <new-private-directory-outside-repo> <candidate-label> [binary-search|python-fundamentals|program-construction]\nnode scripts/private-exam.mjs score <private-directory> <submission.json>\nShare only questions.json. No provider calls, signing or certification.');
     return;
   }
   if (mode === 'create' && [2, 3].includes(args.length)) return create(...args);
