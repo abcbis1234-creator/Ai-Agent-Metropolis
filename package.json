@@ -40,6 +40,7 @@
         "score:selftest": "node scripts/score-selftest.mjs",
         "genesis:foundry": "node scripts/genesis-foundry.mjs",
         "check:boundaries": "node scripts/check-boundaries.mjs",
+        "audit:architecture": "node scripts/architecture-atlas.mjs",
         "smoke-test": "node scripts/smoke-test.mjs",
         "council": "node scripts/review-council.mjs",
         "council:json": "node scripts/review-council.mjs --json",
