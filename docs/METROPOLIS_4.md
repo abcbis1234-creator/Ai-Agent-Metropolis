@@ -53,6 +53,16 @@ evaluation and verified provider identity are still needed before promoting
 models by task correctness. Legacy automatic Genesis evaluation is deferred to
 the manual review path because its direct provider adapter bypassed admission.
 
+## Phase 3 — Intelligence Benchmark Lab
+
+The [Intelligence Benchmark Lab](INTELLIGENCE_LAB.md) adds private seeded tasks,
+24/48 distinct questions across six categories, two matched rounds, a fixed
+2–4 candidate roster, exact grading and conservative paired comparisons with
+explicit abstention. It records externally supplied outcomes/timing without
+raw responses or seed in the report. It does not assert provider identity,
+make live calls, or promote models. Identity-bound managed evaluation and
+regular independent replication are still open before quality-based routing.
+
 ## Ordered next release slices
 
 | Slice | Main deliverable | Acceptance evidence |
