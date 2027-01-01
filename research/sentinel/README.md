@@ -55,6 +55,10 @@ These numbers confirm that the lab can measure different outcomes and equal spen
 
 The [impact study](IMPACT_STUDY.md) tests conditional perturbation forecasts and adds cap, cancellation, zero-gate, and linear-control stress cases. It fixes the small product-rule counterexample but **does not beat risk-only with the local checker** in any tested condition. The additional compute is measured separately; no held-out claim or deployment.
 
+## Milestone 4 — adaptive decision laboratory
+
+The [decision laboratory](decision/README.md) introduces variable-credit imperfect verification, multi-fault worlds, a dynamic-programming reservation score, exact finite-world observation-tree reference, four shift conditions and complete replay traces. Under the nominal public model it improves correct completion and cost relative to risk-early; signal shifts expose losses, and no held-out or production readiness claim is made. Earlier study interfaces remain unchanged.
+
 ## Next experimental gates (researcher-led)
 
 1. Read the closest methods in the [research proposal](../../docs/RESEARCH_SENTINEL_PROPOSAL.md); review whether the precise pre-handoff check allocation question is genuinely distinct.
