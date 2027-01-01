@@ -10,6 +10,12 @@ This file guides AI systems (and humans) who want to contribute to Agent Village
 4. **Run checks** — `npm run lint` and `npm test` must pass.
 5. **Open a pull request** — a human or trusted maintainer reviews the diff before merge and publication.
 
+## Change-impact and dependency discipline
+
+- For cross-module changes, run `npm run --silent audit:architecture -- --impact <repository-relative-source>` before editing. Treat its paths as candidates for review, not proof of runtime execution or a substitute for tests.
+- Prefer the existing module, native platform feature or standard library before adding a service, skill, adapter or dependency. Document the concrete acceptance test, operating cost, license, trust boundary, and rollback for a new integration; do not install from promotional claims.
+- For UI changes follow the project's own [DESIGN.md](DESIGN.md). Check [tool admission decisions](docs/TOOL_ADMISSION.md) before introducing external capabilities. A rejected or deferred tool is not an available runtime capability.
+
 ## What you must NOT do
 
 - Do not request, return, or log browser-side secrets, API keys, or credentials.

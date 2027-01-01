@@ -1,0 +1,38 @@
+# External capability review — 2027-01-01
+
+This is a review of the submitted screenshots and two exported videos, not a claim that every external repository was downloaded, source-audited or successfully integrated. Promotional star counts, benchmark graphics and free-tier claims are not admission evidence. The repository has an existing free-first provider governance contract, a separate animated-shorts workflow, and a lightweight local-development target. Statuses below distinguish adopted ideas, existing capability, deferral, and rejection.
+
+| Candidate | Decision | Evidence / reasoning |
+| --- | --- | --- |
+| [Archify](https://github.com/tt-a1i/archify) | Adopt capability | Source-derived atlas, reverse impact, grouped Mermaid, JSON and tests implemented locally; avoids installing another rendering stack. |
+| [Ponytail](https://github.com/DietrichGebert/ponytail) | Adopt principle | Contributor guidance now requires reuse, minimal dependency choices and concrete acceptance tests. No external hooks or prompt injection packages. |
+| [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) | Adopt format | Original project-specific DESIGN.md derived from existing CSS. Do not copy another site's proprietary visual interface. |
+| [Obsidian](https://obsidian.md/help/data-storage) | Compatible, optional | Existing Markdown docs and design/admission notes work in a vault without any new dependency, private vault import or sync service. |
+| [Figma MCP](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/) | Defer | Useful only for authorized design files, plan/seat read quotas apply. Native repo design contract is sufficient for present milestone. |
+| [Argus](https://github.com/Ray-lea/Argus) | Ignore external app | Windows-specific task monitor; AGPL-3.0. Does not fit M1 Mac or Node runtime; no code imported. Observe actual runtime health instead. |
+| [World Monitor](https://github.com/koala73/worldmonitor) | Defer | AGPL global intelligence dashboard is not an agent architecture/health dashboard. Keep as optional research reference, no data ingestion, surveillance or code import. |
+| [Magnitude](https://github.com/magnitudedev/magnitude) | Defer | GPU/RAM/SSD offloading still requires weights, resources and measurement. Conflicts with no-heavy-local-model workflow. |
+| [NVIDIA NOCA](https://github.com/NVIDIA/NOCA) | Defer research only | Experimental isolated-computer agent with browser/desktop/terminal controllers; runtime access would expand privileges. No controller, dependency, sandbox or automated access installed. Use reviewed plan/evidence techniques only. |
+| [REA](https://github.com/morluto/rea) | Skip integration | Binary and app reverse-engineering tooling is unnecessary for a source-available project; do not access proprietary binaries or clone interfaces. |
+| Reverse API Engineer (video) | Skip integration | An undocumented API reconstructed from browser traffic is not an authorized stable provider contract. Use public documented APIs with authorized access, not captured sessions or private endpoints. |
+| [Alook](https://github.com/alookai/alook) | Defer | Collaboration/agent inbox concept fits the longer-term city; existing reviewed Git handoffs and bounded agent contract suffice today. No remote command or agent-control bridge. |
+| [PhotoCraft](https://photocraft.one/) | Defer | Native Rust/WASM image editor in early alpha; no need to duplicate the core UI or bring a desktop editing tool into the runtime. No code copied. |
+| [Tencent Hy-MT2](https://github.com/Tencent-Hunyuan/Hy-MT2) | Candidate only | Specialized translation family, model weights available. No approved hosted free endpoint established here; no local download or managed routing entry. |
+| [Qwen Image 2.1](https://modelstudio.console.alibabacloud.com/eu-central-1) | Studio candidate | Image generation/editing is distinct from chat routing; any eligible trial is quota-bound and must be verified for project use before an authorized test. |
+| [Xiaomi MiMo V2.6](https://mimo.mi.com/docs/price) | Candidate only | Official API pricing is usage-based. Do not equate open weights with free hosted API or promote via leaderboard. |
+| [GLM-5.4](https://huggingface.co/zai-org/GLM-5.4) | Candidate only | Open model listing/hosted API availability is not a verified free quota. No local weights or automatic routing. |
+| [Cinetic v3](https://github.com/Leonxlnx/cinetic) | Compatible studio candidate | MIT motion-design skill and Remotion kit; candidate for a separately reviewed, original motion-only render using existing worker tooling. Third-party audio has separate licenses; do not fetch protected music or install unreviewed scripts. No core dependency, nor a claimed production render. |
+| [ZONOS3-Small](https://www.zyphra.com/our-work/zonos3-small) | Defer | Unified TTS, transcription and audio understanding; official 8-bit server configuration uses about 58 GB of weights, well outside the 8 GB Mac target. Hosted free quota not established. Existing audio pipeline remains separate; no model download, voice cloning or remote audio upload enabled. |
+| [SFXMint](https://sfxmint.com/api/docs) | Optional studio source | Official free library lookup/download limits; AI generation uses paid credits. No API connection or automatic downloading in the core. Use only rights-cleared non-music sound effects under approved workflow. |
+| [Meshy](https://docs.meshy.ai/en/api/pricing) | Defer | Automated API requires Pro or higher and credits; free web trial is not a free production API. Existing asset importer is the better dependency boundary. |
+| [Blender](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html) | Existing studio tool | Use existing local/headless workflow in the separate studio; no duplicate 3D toolchain installed into Metropolis or claim of corrected character renders. |
+| Multi-agent review, color-directed attention, performance audit and environmental polish (prompt screenshots) | Adopt selectively | Current repo has review council and bounded execution scheduling. Source impact and dependency audit are added; original design guidance added. Runtime profiling and creative environmental polish need real workloads and separate review. |
+| YouTube planning, titles/thumbnails, retention and revenue prompts | Out of scope | Useful editorial concepts for the separate studio; not runtime agent capabilities. No channel data, publishing or monetization integration added. |
+
+The short TikTok redirect could not be accessed through web retrieval; the directly provided exports and screenshots are the review evidence. Video review used sampled visual frames, not a full audio transcript. Unidentified demo names remain unverified.
+
+## Admission contract for later integration
+
+Before changing runtime dependencies or routing: confirm exact official source and version, license/asset rights, free endpoint and its region/terms/quotas, failure and retry behavior, hardware requirements and actual end-to-end benefit against frozen fixtures. Review security (credentials, network and tool scopes), tests and rollback. Default to zero spending, no privilege expansion, no local model downloads. Existing signed/private assessment and provider-admission rules remain authoritative. A capability record is not an enabled connector.
+
+Prioritize repeatable outcomes rather than the number of installed projects. The atlas and original design guidance are the first concrete code/documentation changes from this review; further runtime changes require their own measured evidence.
