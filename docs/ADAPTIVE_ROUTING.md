@@ -74,6 +74,10 @@ not positive/negative correctness observations. Observations expire after
 **No correctness promotion.** The public Ground Truth Lab has original,
 small synthetic tasks and self-reported candidate labels, not private,
 identity-verified provider trials. Its scores never drive production routing.
+The [Intelligence Benchmark Lab](INTELLIGENCE_LAB.md) adds fresh, repeated,
+matched offline comparisons across a preregistered candidate roster. Its
+external-response reports remain unattested, human-review-only evidence;
+no report is consumed by the production router.
 The route and operational evidence explicitly mark quality as unverified;
 the reported model is the requested model ID, not attested served identity.
 

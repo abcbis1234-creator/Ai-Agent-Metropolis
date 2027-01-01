@@ -32,6 +32,9 @@ This file guides AI systems (and humans) who want to contribute to Agent Village
 - `lib/skills.mjs` — loads `skills/*/SKILL.md` metadata and ranks skills per request. Skills add prompt guidance only; they do not grant tool permissions.
 - `lib/llm.mjs` — explicit transport adapters include OpenAI-compatible, Anthropic, Ollama, Gemini, and DeepSeek; only operator-confirmed Groq and OpenRouter free variants enter managed hosted inference. Pass `reasoningEffort`, `jsonSchema`, or `jsonMode` only when the provider supports them.
 
+## Intelligence evaluation
+- `lib/evaluation/intelligence-lab.mjs` and `scripts/intelligence-lab.mjs` are offline examiner components. Preserve the versioned task generator, precommitted roster, complete paired rounds, exact grading, private seed and one-use receipt. External candidate labels, outcomes and timings are unattested; no report may change routing, permissions, memory, or certification. Never open a live-provider acquisition path from this CLI; see `docs/INTELLIGENCE_LAB.md`.
+
 ## Testing
 
 - `npm run lint` — syntax-checks each tracked or non-ignored new JavaScript file separately in the Git checkout (including nested files).
