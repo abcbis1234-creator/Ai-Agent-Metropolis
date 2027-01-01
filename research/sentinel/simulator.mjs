@@ -47,10 +47,27 @@ function observation(scenario, id) {
 
 // The optional selector is a trusted local function seam for tests/future
 // student-authored policies, NOT an untrusted code sandbox or runtime API.
-export function simulate(scenario, { policy, budget = 2, randomSeed = 'development', selector = selectChecks } = {}) {
+// The local checker is independently computed with BigInt, but trusts the
+// released parent inputs. It cannot certify or repair inherited wrong inputs.
+function localAnswer(node, released) {
+  const values = node.parents.map(p => BigInt(released.get(p)));
+  const arg = BigInt(node.arg);
+  switch (node.op) {
+    case 'constant': return node.arg;
+    case 'add': return Number(values[0] + arg);
+    case 'scale': return Number(values[0] * arg);
+    case 'sum': return Number(values.reduce((a, b) => a + b, 0n));
+    case 'cap': return Number(values[0] < arg ? values[0] : arg);
+    default: throw new Error('Unknown local operation');
+  }
+}
+
+export function simulate(scenario, { policy, budget = 2, randomSeed = 'development', selector = selectChecks,
+  validator = 'global-oracle', schedule = 'paced' } = {}) {
   if (!POLICIES.includes(policy) || !Number.isInteger(budget) || budget < 1 || budget > 3 ||
       typeof randomSeed !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(randomSeed) ||
-      typeof selector !== 'function') throw new Error('Invalid simulation options');
+      typeof selector !== 'function' || !['global-oracle', 'local-consistency'].includes(validator) ||
+      !['paced', 'unrestricted'].includes(schedule)) throw new Error('Invalid simulation options');
   const { byId, waves, descendants } = validateGraph(scenario.graph);
   checkScenario(scenario, byId);
   const expected = referenceAnswers(scenario.graph);
@@ -76,7 +93,7 @@ export function simulate(scenario, { policy, budget = 2, randomSeed = 'developme
       batch.push({ id, raw, observed });
     }
     const quota = policy === 'none' ? 0 : policy === 'all' ? ids.length :
-      Math.min(ids.length, allowedChecks(waveIndex, waves.length, budget, checks));
+      Math.min(ids.length, schedule === 'paced' ? allowedChecks(waveIndex, waves.length, budget, checks) : budget - checks);
     const candidates = Object.freeze(batch.map(n => Object.freeze({
       id: n.id,
       value: n.raw,
@@ -105,11 +122,15 @@ export function simulate(scenario, { policy, budget = 2, randomSeed = 'developme
           check = 'unavailable';
           value = null;
           stop = true;
-        } else if (raw !== gold) {
-          check = 'corrected';
-          value = gold;
-          alarmWave ??= waveIndex;
-        } else check = 'confirmed';
+        } else {
+          const independentlyComputed = validator === 'global-oracle' ? gold : localAnswer(byId.get(id), released);
+          if (raw !== independentlyComputed) {
+            check = 'corrected';
+            value = independentlyComputed;
+            alarmWave ??= waveIndex;
+            if (raw === gold) falseAlarms++;
+          } else check = 'confirmed';
+        }
       }
       // A warning-only observation is not an alarm. Only a checker can issue one.
       events.push({ id, wave: waveIndex, parents: [...byId.get(id).parents], raw, expected: gold,

@@ -1,6 +1,6 @@
-# Sentinel development lab — milestone 1
+# Sentinel development lab — milestone 1 (preserved baseline)
 
-**AI-assisted engineering scaffold, not a finished scientific contribution.** This is a deterministic artificial arithmetic experiment. It does not evaluate real LLM agents, provide a new Sentinel algorithm, reproduce the cited papers, certify competence, or change the runtime. No external data or models are loaded.
+**AI-assisted engineering scaffold, not a finished scientific contribution.** This is a deterministic artificial arithmetic experiment. It does not evaluate real LLM agents, provide a validated Sentinel algorithm, reproduce the cited papers, certify competence, or change the runtime. No external data or models are loaded.
 
 ## Reproduce
 
@@ -49,7 +49,7 @@ Reproduced with 36 public base tasks (12 per graph family), 36 clean and 36 faul
 | risk-only | 20 | 16 | 36 | 144 |
 | reach-only | 20 | 16 | 36 | 144 |
 
-These numbers confirm that the lab can measure different outcomes and equal spend; they **do not** establish significance, generalization, or superiority of any new policy. The three equal-count baselines at B=2 demonstrate why selecting a convenient benchmark or only one aggregate metric would be misleading. The public development suite is useful for discovering weaknesses, not final evaluation. There is deliberately no proposed combined algorithm, confidence interval, winner, or deployment eligibility.
+These numbers confirm that the lab can measure different outcomes and equal spend; they **do not** establish significance, generalization, or superiority of any new policy. The three equal-count baselines at B=2 demonstrate why selecting a convenient benchmark or only one aggregate metric would be misleading. The public development suite is useful for discovering weaknesses, not final evaluation. This baseline runner deliberately has no combined algorithm, confidence interval, winner, or deployment eligibility. See the [milestone 2 allocation study](ALLOCATION_STUDY.md) for the later candidate, exact reference and negative results.
 
 ## Next experimental gates (researcher-led)
 

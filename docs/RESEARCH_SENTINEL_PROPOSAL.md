@@ -1,6 +1,6 @@
 # Metropolis Sentinel — proposed reliability research
 
-**Status: AI-assisted research proposal for review (2027-01-01).** An isolated [public-development baseline lab](../research/sentinel/README.md) now supports initial simulator experiments. The proposed Sentinel policy is not implemented or validated and is not a production feature. No scientific novelty or performance claim has been established.
+**Status: AI-assisted research proposal for review (2027-01-01).** An isolated [public-development baseline lab](../research/sentinel/README.md) now supports initial simulator experiments. A [second-stage development lab](../research/sentinel/ALLOCATION_STUDY.md) implements a simple risk/reach product, an exact static reference and a local-consistency checker. The product has a concrete counterexample and no measured improvement over risk-only on the public sweep. It is not a production feature. No scientific novelty or generalizable performance claim has been established. Start with the [student protocol](RESEARCH_SENTINEL_STUDENT_PROTOCOL.md), including mentor request and German report scope.
 
 ## Problem and research question
 
@@ -16,7 +16,10 @@ This is a narrower question than building a general failure detector, adding pro
 - [From Spark to Fire](https://arxiv.org/abs/2603.04474): **close prior art** on graph-aware error cascades and mitigation.
 - [Airlock](https://arxiv.org/abs/2611.06727): **close prior art** on graph-based selective post-alert containment. Review full methods before asserting any differentiation.
 
-Prior-art comparison remains an explicit gate. Dataset cards for MAST-Data and AFTraj identify CC BY 4.0; verify actual revisions, licensing and redistribution constraints before use. Static trace replay can evaluate warnings, not causal prevention. No models or data are downloaded in this proposal.
+- [BRA-Audit](https://arxiv.org/abs/2608.14668) (August 2026 preprint): critical overlap; budget-constrained placement on a changing dependency graph, maximizing marginal reductions in exposure and enabling local recovery. Reviewed the abstract and method excerpts from the [available author-paper mirror](https://www.researchgate.net/publication/412348316_BRA-Audit_Budgeted_Runtime_Auditing_for_LLM_Multi-Agent_Systems_via_Cumulative-Exposure_Audit-Point_Placement); arXiv full text was inaccessible during this review. A graph-aware budgeted checker alone is not a defensible novelty claim.
+- [CAVEAT](https://assets-eu.researchsquare.com/files/rs-11035327/v1_covered_383aeb72-0c5b-4fe8-9b95-83de9c32ba9e.pdf?c=1790760428) (2026 research preprint, abstract/method excerpts): uses dependency-weighted, cost-aware selection with verifier reliability and shared-error correlation. Strong adjacent prior art; do not claim novelty for a product of risk/impact/cost.
+
+Prior-art comparison remains an explicit gate. The revised narrow question is whether structural versus semantic impact and locally consistent versus globally corrective verification change the relative success of equal-budget allocations. This is a question for the researcher to refine after reading the complete papers, NOT a proven novel gap. No external package or dataset was installed. The [student protocol](RESEARCH_SENTINEL_STUDENT_PROTOCOL.md) records the competition requirements and public failure anecdote. Dataset cards for MAST-Data and AFTraj identify CC BY 4.0; verify actual revisions, licensing and redistribution constraints before use. Static trace replay can evaluate warnings, not causal prevention. No models or data are downloaded in this proposal.
 
 ## Experimental boundary
 
@@ -24,7 +27,7 @@ Use the repository's existing bounded dependency-plan concepts, independent grad
 
 1. Establish clean and deliberately faulty matched deterministic DAG tasks, with independent intermediate and final answer keys. Compare chain, branching and converging graph families.
 2. Enforce the same information boundary, verifier, correction/abstention semantics and check budget for each policy. Check selectors must not see injected fault locations, expected answers or future execution.
-3. Compare no checks, check-all (descriptive cost references), random, fixed-position, risk-only and reach-only; then investigate a combined risk/reach/cost policy. Use development-only calibration and a precommitted, independently held test set.
+3. Compare no checks, check-all (descriptive cost references), random, fixed-position, risk-only and reach-only; then investigate a combined risk/reach policy (first candidate tested without an advantage). Under unit costs cost is not an independent factor. Use development-only calibration and a precommitted, independently held test set.
 4. Perform closed-loop execution: corrected handoffs actually change downstream computations. Record incorrect releases, correct completion, incorrect downstream outputs, false alarms, warning lead, attempted checks and resource usage. Do not count blocking every run as success.
 5. Freeze a primary equal-budget contrast and outcomes before scoring; quantify uncertainty over independent base tasks. Report failures and negative results.
 6. Only later consider authorized recorded model responses or public labeled trace evaluation, clearly distinguishing simulation, observational data and actual model interventions.
