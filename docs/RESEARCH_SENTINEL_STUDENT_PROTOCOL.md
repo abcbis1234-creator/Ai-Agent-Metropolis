@@ -12,7 +12,7 @@ Ask an Informatik or Mathematik teacher (or other suitable mentor) for feedback 
 
 **Motivation:** Lokale Beobachtungen aus dem Milo-Studio dienten als Ausgangspunkt; sie sind keine repräsentative Stichprobe. A public analogue is [Claude Code issue #94431](https://github.com/anthropics/claude-code/issues/94431), an individual user report of mismatched completion claims and checks. It is not independent confirmation, a prevalence estimate, or evidence of multi-agent cascade dynamics. MAST provides systematic research context (see prior-art note).
 
-**Hypothese:** Bei festem Prüfbudget kann die richtige Wahl der zu prüfenden Knoten die Fehlerweitergabe verringern. *Ob* eine konkrete Methode gegenüber Risikoprüfung, später Prüfung und einschlägigen Verfahren besser ist, bleibt offen. The current simple score counterexample and public sweep show no advantage. Do not put an unearned result on the title page.
+**Hypothese:** Bei festem Prüfbudget kann die richtige Wahl der zu prüfenden Knoten die Fehlerweitergabe verringern. *Ob* eine konkrete Methode gegenüber Risikoprüfung, später Prüfung und einschlägigen Verfahren besser ist, bleibt offen. The original product and revised conditional impact score do not outperform risk-only with local-consistency checks in the public development sweeps (see [impact study](../research/sentinel/IMPACT_STUDY.md)). Do not put an unearned result on the title page.
 
 **Methode:** Gepaarte Fälle, identische Aufgaben und Prüfbedingungen, getrennte Auswertung von korrekten, falschen und blockierten Ergebnissen. Kosten zunächst als Zahl tatsächlich versuchter Prüfungen; kein Anspruch über Laufzeit oder Tokens.
 
@@ -48,7 +48,7 @@ The [official AI guidance](https://www.jugend-forscht.de/teilnehmen/vorbereitung
 
 | Contributor | Actual or planned work |
 | -- | -- |
-| ChatGPT/Codex (actual) | Proposed scope; researched sources; coded v1 lab, simple candidate, local checker, exact static reference and tests; ran public development experiments; drafted protocol. |
+| ChatGPT/Codex (actual) | Proposed scope; researched sources; coded v1 lab, simple candidate, local checker, exact static reference and tests; implemented conditional impact forecasts and four mechanism stress families; ran public development experiments (including null results); drafted protocol. |
 | Student (pending) | Read and evaluate papers; derive original examples, hypotheses and comparison; understand and independently test code; collect and interpret evidence; write own report and explain it in German. |
 | Independent mentor (pending) | Review question and derivation; oversee data separation, keep final templates/seeds private before execution and challenge the interpretation. |
 
@@ -56,4 +56,4 @@ Keep a dated log with columns date, question, student derivation/action, AI name
 
 ## Prior-art decision log
 
-See [research proposal](RESEARCH_SENTINEL_PROPOSAL.md) and [allocation study](../research/sentinel/ALLOCATION_STUDY.md). Treat the current candidate as a baseline hypothesis. A literature overlap or null result is information, not something to conceal.
+See [research proposal](RESEARCH_SENTINEL_PROPOSAL.md), [allocation study](../research/sentinel/ALLOCATION_STUDY.md), and [impact study](../research/sentinel/IMPACT_STUDY.md). Treat the current candidate as a baseline hypothesis. A literature overlap or null result is information, not something to conceal.

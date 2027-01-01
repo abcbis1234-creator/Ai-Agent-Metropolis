@@ -1,5 +1,6 @@
 // Isolated, synthetic closed-loop execution. No external I/O or runtime imports.
 import { referenceAnswers, validateGraph } from './fixtures.mjs';
+import { createImpactProjection } from './impact.mjs';
 import { POLICIES, allowedChecks, budgeted, selectChecks } from './policies.mjs';
 
 function execute(n, values) {
@@ -63,10 +64,10 @@ function localAnswer(node, released) {
 }
 
 export function simulate(scenario, { policy, budget = 2, randomSeed = 'development', selector = selectChecks,
-  validator = 'global-oracle', schedule = 'paced' } = {}) {
+  validator = 'global-oracle', schedule = 'paced', impactView = false } = {}) {
   if (!POLICIES.includes(policy) || !Number.isInteger(budget) || budget < 1 || budget > 3 ||
       typeof randomSeed !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(randomSeed) ||
-      typeof selector !== 'function' || !['global-oracle', 'local-consistency'].includes(validator) ||
+      typeof selector !== 'function' || typeof impactView !== 'boolean' || !['global-oracle', 'local-consistency'].includes(validator) ||
       !['paced', 'unrestricted'].includes(schedule)) throw new Error('Invalid simulation options');
   const { byId, waves, descendants } = validateGraph(scenario.graph);
   checkScenario(scenario, byId);
@@ -74,6 +75,7 @@ export function simulate(scenario, { policy, budget = 2, randomSeed = 'developme
   const released = new Map();
   const events = [];
   let checks = 0;
+  let forecastCount = 0, operationEvaluations = 0;
   let blocked = false;
   let alarmWave = null;
   let firstBadConsumptionWave = null;
@@ -102,7 +104,22 @@ export function simulate(scenario, { policy, budget = 2, randomSeed = 'developme
       warningScore: n.observed.warningScore,
       remainingDescendants: descendants.get(n.id).size
     })));
-    const view = Object.freeze({ policy, wave: waveIndex, quota, randomSeed, candidates });
+    const view = { policy, wave: waveIndex, quota, randomSeed, candidates };
+    if (impactView && quota) {
+      // Only a forecast of the unverified frontier, never a look at actual future outputs.
+      const project = createImpactProjection({ graph: scenario.graph, wave: waveIndex, released, candidates });
+      let counted = false;
+      view.projectImpact = () => {
+        const result = project();
+        if (!counted) {
+          forecastCount += result.forecastCount;
+          operationEvaluations += result.operationEvaluations;
+          counted = true;
+        }
+        return result;
+      };
+    }
+    Object.freeze(view);
     const selections = quota ? selector(view) : [];
     if (!Array.isArray(selections) || selections.length > quota || new Set(selections).size !== selections.length ||
         selections.some(id => !ids.includes(id))) throw new Error('Invalid check selection');
@@ -156,7 +173,8 @@ export function simulate(scenario, { policy, budget = 2, randomSeed = 'developme
     wrongRelease: !blocked && !correct, output, expected: expected.get(scenario.graph.output),
     semanticBlastRadius: events.filter(e => e.downstream && e.released && e.outputWrong).length,
     rawBlastRadius: events.filter(e => e.downstream && e.rawWrong).length,
-    firstBadConsumptionWave, alarmWave, falseAlarms, events
+    firstBadConsumptionWave, alarmWave, falseAlarms, events,
+    ...(impactView ? { forecastCount, operationEvaluations } : {})
   };
 }
 

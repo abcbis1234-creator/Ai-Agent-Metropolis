@@ -51,6 +51,10 @@ Reproduced with 36 public base tasks (12 per graph family), 36 clean and 36 faul
 
 These numbers confirm that the lab can measure different outcomes and equal spend; they **do not** establish significance, generalization, or superiority of any new policy. The three equal-count baselines at B=2 demonstrate why selecting a convenient benchmark or only one aggregate metric would be misleading. The public development suite is useful for discovering weaknesses, not final evaluation. This baseline runner deliberately has no combined algorithm, confidence interval, winner, or deployment eligibility. See the [milestone 2 allocation study](ALLOCATION_STUDY.md) for the later candidate, exact reference and negative results.
 
+## Milestone 3 — conditional impact
+
+The [impact study](IMPACT_STUDY.md) tests conditional perturbation forecasts and adds cap, cancellation, zero-gate, and linear-control stress cases. It fixes the small product-rule counterexample but **does not beat risk-only with the local checker** in any tested condition. The additional compute is measured separately; no held-out claim or deployment.
+
 ## Next experimental gates (researcher-led)
 
 1. Read the closest methods in the [research proposal](../../docs/RESEARCH_SENTINEL_PROPOSAL.md); review whether the precise pre-handoff check allocation question is genuinely distinct.

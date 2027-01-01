@@ -1,6 +1,7 @@
 // AI-assisted public development candidates, not claimed novel methods.
 import { validateGraph } from './fixtures.mjs';
 import { selectChecks } from './policies.mjs';
+import { impactSelection } from './impact.mjs';
 import { simulate } from './simulator.mjs';
 
 const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -20,12 +21,14 @@ export function lateSelector(graph, budget) {
   return view => view.candidates.filter(n => planned.has(n.id)).slice(0, view.quota).map(n => n.id);
 }
 
-export function runAllocation(scenario, { policy, budget, validator, schedule, randomSeed }) {
+export function runAllocation(scenario, { policy, budget, validator, schedule, randomSeed, impactView = false }) {
   if (policy === 'late' && schedule !== 'unrestricted') throw new Error('Late requires unrestricted schedule');
-  const selector = policy === 'risk-reach' ? combinedSelection :
+  const projected = ['impact-only','risk-impact'].includes(policy);
+  if (projected && !impactView) throw new Error('Impact policy requires forecast view');
+  const selector = projected ? view => impactSelection(view, policy === 'risk-impact') : policy === 'risk-reach' ? combinedSelection :
     policy === 'late' ? lateSelector(scenario.graph, budget) : selectChecks;
-  const result = simulate(scenario, { policy: ['risk-reach', 'late'].includes(policy) ? 'fixed' : policy,
-    budget, validator, schedule, randomSeed, selector });
+  const result = simulate(scenario, { policy: ['risk-reach', 'late', 'impact-only', 'risk-impact'].includes(policy) ? 'fixed' : policy,
+    budget, validator, schedule, randomSeed, selector, impactView });
   return { ...result, policy };
 }
 
