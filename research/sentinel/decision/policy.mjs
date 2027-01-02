@@ -26,8 +26,8 @@ export function posterior(evidence,retry){
   return SIGNALS.find(s=>s.evidence===evidence && s.retry===retry).risk;
 }
 // Additive local expected utility: not a calibrated probability of correct final release.
-export function utility(risk,influence,mode,cost){
-  const q=NOMINAL.quality[mode];
+export function utility(risk,influence,mode,cost,model=NOMINAL){
+  const q=model.quality[mode];
   return (1-q.unavailable)*influence*(risk*q.sensitivity-(1-risk)*q.falseReplacement)-
     BLOCK_PENALTY*q.unavailable-COST_PENALTY*cost;
 }
@@ -64,23 +64,24 @@ function bestWave(wave,budget,score,continuation,work){
 // Exact expectation across joint warning states within each future wave, with
 // a remaining-budget state. Future signals are integrated, not observed.
 // Consequence model is approximate: additive benefits and independent hazards.
-export function futureValues(waves,budget,influence=1,work={planEvaluations:0,signalStates:0}){
+export function futureValues(waves,budget,influence=1,work={planEvaluations:0,signalStates:0},model=NOMINAL){
   if(!Number.isInteger(budget)||budget<0||budget>6||!Number.isFinite(influence)||influence<0||influence>1 ||
     !Array.isArray(waves)||waves.length>8||waves.some(w=>!Array.isArray(w)||w.length>3||w.some(n=>
       !n||typeof n.id!=='string'||!n.costs||MODES.some(m=>!Number.isInteger(n.costs[m])||n.costs[m]<1||n.costs[m]>3)))) throw new Error('Invalid reservation problem');
   const ids=waves.flat().map(n=>n.id);
   if(new Set(ids).size!==ids.length)throw new Error('Duplicate reservation slot');
+  const signals=model===NOMINAL?SIGNALS:signalDistribution(model);
   let next=Array(budget+1).fill(0);
   for(const wave of [...waves].reverse()){
     const current=Array(budget+1).fill(0);
     function states(i,probability,risks){
       if(i<wave.length){
-        for(const signal of SIGNALS) states(i+1,probability*signal.probability,[...risks,signal.risk]);
+        for(const signal of signals) states(i+1,probability*signal.probability,[...risks,signal.risk]);
         return;
       }
       work.signalStates++;
       const riskById=new Map(wave.map((n,j)=>[n.id,risks[j]]));
-      const score=(n,m)=>utility(riskById.get(n.id),influence,m,n.costs[m]);
+      const score=(n,m)=>utility(riskById.get(n.id),influence,m,n.costs[m],model);
       // Enumerate once up to max budget, then reuse the best immediate value
       // at each exact cost for all remaining-budget states.
       const immediate=Array(budget+1).fill(-Infinity);

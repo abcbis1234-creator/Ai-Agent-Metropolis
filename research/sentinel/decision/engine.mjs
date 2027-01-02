@@ -53,7 +53,15 @@ export function simulateDecision(s,{policy,budget,randomSeed='decision',selector
   if(!POLICIES.includes(policy)||!Number.isInteger(budget)||budget<1||budget>6||
       typeof randomSeed!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(randomSeed)||
       (selector!==undefined&&typeof selector!=='function')) throw new Error('Invalid decision options');
-  const actual=environment(s.env), {byId,waves}=validateGraph(s.graph);
+  const defaultActual=environment(s.env), {byId,waves}=validateGraph(s.graph);
+  // Optional evaluator-private per-slot regimes for the uncertainty lab.
+  // Never expose labels, rates or schedule to a policy.
+  const actualById=new Map([...byId.keys()].map(id=>[id,defaultActual]));
+  if(s.nodeProfiles!==undefined){
+    if(!s.nodeProfiles||typeof s.nodeProfiles!=='object'||Array.isArray(s.nodeProfiles)||
+      Object.entries(s.nodeProfiles).some(([id])=>!byId.has(id))) throw new Error('Invalid node profiles');
+    for(const [id,profile] of Object.entries(s.nodeProfiles)) actualById.set(id,environment(profile));
+  }
   if(waves.some(w=>w.length>3)) throw new Error('Decision waves limited to width three');
   checkInputs(s,byId);
   const expected=referenceAnswers(s.graph), released=new Map(), events=[], history=[], decisions=[];
@@ -65,6 +73,7 @@ export function simulateDecision(s,{policy,budget,randomSeed='decision',selector
       const n=byId.get(id), d=s.draws[id], injected=Object.hasOwn(s.faults,id);
       const raw=execute(n,released)+(injected?s.faults[id]:0);
       if(!Number.isSafeInteger(raw)||Math.abs(raw)>1_000_000) throw new Error('Faulted value out of range');
+      const actual=actualById.get(id);
       const evidence=d.evidence<actual.evidence[injected?'bad':'good'];
       const retry=d.retry<actual.retry[injected?'bad':'good'];
       return Object.freeze({id,value:raw,evidence,retry,costs:modeCosts(n)});
@@ -98,7 +107,7 @@ export function simulateDecision(s,{policy,budget,randomSeed='decision',selector
       let status={verdict:'unchecked',value:c.value,localError:null,detected:false,falseReplacement:false};
       if(mode){
         attempts++; strong+=Number(mode==='strong');
-        status=check(byId.get(c.id),c.value,released,s.draws[c.id],actual.quality[mode]);
+        status=check(byId.get(c.id),c.value,released,s.draws[c.id],actualById.get(c.id).quality[mode]);
         falseReplacements+=Number(status.falseReplacement);
         detected+=Number(status.detected);
         unavailable+=Number(status.verdict==='unavailable');

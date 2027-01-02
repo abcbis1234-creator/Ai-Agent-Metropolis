@@ -48,7 +48,7 @@ The [official AI guidance](https://www.jugend-forscht.de/teilnehmen/vorbereitung
 
 | Contributor | Actual or planned work |
 | -- | -- |
-| ChatGPT/Codex (actual) | Proposed scope; researched sources; coded v1 lab, simple candidate, local checker, exact static reference and tests; implemented conditional impact forecasts and four mechanism stress families; implemented the adaptive verification simulator, budget reservation policy and finite-world exact reference; ran public development experiments (including null and shifted-model losses); drafted protocol. |
+| ChatGPT/Codex (actual) | Proposed scope; researched sources; coded v1 lab, simple candidate, local checker, exact static reference and tests; implemented conditional impact forecasts and four mechanism stress families; implemented the adaptive verification simulator, budget reservation policy and finite-world exact reference; implemented multiple model hypotheses, conditional Bayesian feedback, minimax/mixture policies and correlated/switching stress tests; ran public development experiments (including null and shifted-model losses); drafted protocol. |
 | Student (pending) | Read and evaluate papers; derive original examples, hypotheses and comparison; understand and independently test code; collect and interpret evidence; write own report and explain it in German. |
 | Independent mentor (pending) | Review question and derivation; oversee data separation, keep final templates/seeds private before execution and challenge the interpretation. |
 
@@ -60,3 +60,5 @@ See [research proposal](RESEARCH_SENTINEL_PROPOSAL.md), [allocation study](../re
 
 
 Milestone 4: read the [decision laboratory](../research/sentinel/decision/README.md). Independently explain the Bayes update, the reservation recurrence and where its additive assumptions fail; manually derive one new finite-world example. Compare equal credit caps and actual spend separately. Describe the signal-shift failure before developing a new hypothesis; do not present the AI-authored policy or public experiment as original student results.
+
+Milestone 5: read the [uncertainty laboratory](../research/sentinel/uncertainty/README.md). Independently calculate a posterior from two flags and a checker verdict, then construct a two-hypothesis regret matrix. Explain why the two continuation values assume known models, and why stronger correct completion does not necessarily mean fewer wrong releases. The seven-cell grid repeats the same base tasks; do not treat it as an independent test. Derive and precommit a student-owned primary comparison and held-out task design before any further candidate tuning.

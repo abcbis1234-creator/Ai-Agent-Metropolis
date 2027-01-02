@@ -59,6 +59,10 @@ The [impact study](IMPACT_STUDY.md) tests conditional perturbation forecasts and
 
 The [decision laboratory](decision/README.md) introduces variable-credit imperfect verification, multi-fault worlds, a dynamic-programming reservation score, exact finite-world observation-tree reference, four shift conditions and complete replay traces. Under the nominal public model it improves correct completion and cost relative to risk-early; signal shifts expose losses, and no held-out or production readiness claim is made. Earlier study interfaces remain unchanged.
 
+## Milestone 5 — robust decisions under uncertainty
+
+The [uncertainty laboratory](uncertainty/README.md) compares four model-mixture and regret policies against all ten M4 baselines using seven stress conditions, including hidden switches and correlated faults. The B=6 aggregate loss improves, but B=2 and B=4 do not; high-budget gains require additional actual credits. No policy promotion or independent validation.
+
 ## Next experimental gates (researcher-led)
 
 1. Read the closest methods in the [research proposal](../../docs/RESEARCH_SENTINEL_PROPOSAL.md); review whether the precise pre-handoff check allocation question is genuinely distinct.
